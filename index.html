@@ -255,98 +255,128 @@
 
   <script>
     // =========================================================================
-    // DATI E COSTANTI DEL REGOLAMENTO UFFICIALE
+    // VARIABILI DI STATO E INIZIALIZZAZIONE
     // =========================================================================
-    const HORSES = [
-      { id: 'soldatino', name: 'Soldatino', suit: 'Denari', color: '#f59e0b', prepText: '+2 Lire', raceBase: '+1 Lira', raceLoyalty: '+2 Lire (Tot +3L)' },
-      { id: 'king', name: 'King', suit: 'Coppe', color: '#ef4444', prepText: '+1 PV', raceBase: '+1 PV', raceLoyalty: '+1 PV (Tot +2PV)' },
-      { id: 'dartagnan', name: "D'Artagnan", suit: 'Spade', color: '#38bdf8', prepText: 'Sconto +1L (max 2L) o brucia 1 carta', raceBase: '1 carta gratis dal mazzo mercato', raceLoyalty: 'Brucia 1 carta dalla mano' },
-      { id: 'bernadette', name: 'Bernadette', suit: 'Bastoni', color: '#4ade80', prepText: 'Sbircia 3 Napoletane, metti 1 in fondo', raceBase: 'Sbircia prossima Napoletana', raceLoyalty: 'Sbircia e riordina 3 Napoletane' }
-    ];
+    let state = null;
+    let myLocalPeeked = [];
+    let selectedTrackKey = 'agnano';
+    let selectedPlayerCount = 4;
 
-    const TRACKS = {
-      agnano: { name: 'Agnano', races: 1 },
-      capannelle: { name: 'Capannelle', races: 2 },
-      tordivalle: { name: 'Tor di Valle', races: 4 }
-    };
-
-    const BELL_COST = 2;
-    const MAX_PREP_ROUNDS = 4;
-
-    const CARD_DEFS = {
-      spiccioli: { id: 'spiccioli', name: 'Spiccioli', cat: 'both', cost: 0, desc: '+1 Lira.' },
-      incitamento: { id: 'incitamento', name: 'Incitamento', cat: 'race', cost: 0, desc: '+1 movimento a un cavallo a scelta.' },
-      passo_falso: { id: 'passo_falso', name: 'Passo Falso', cat: 'race', cost: 0, desc: '-1 movimento a un cavallo a scelta.' },
-      soffiata: { id: 'soffiata', name: 'Soffiata', cat: 'both', cost: 0, desc: 'Guarda segretamente la prossima carta napoletana.' },
-      pronostico: { id: 'pronostico', name: 'Pronostico', cat: 'both', cost: 2, desc: 'Guarda le prossime 3 carte napoletane e le rimescola.' },
-      prestito: { id: 'prestito', name: 'Prestito Usuraio', cat: 'prep', cost: 2, desc: '+2 Lire e -1 PV.' },
-      er_pomata: { id: 'er_pomata', name: 'Er Pomata', cat: 'prep', cost: 3, desc: '+3 Lire e brucia 1 carta dalla mano.' },
-      manzotin: { id: 'manzotin', name: 'Manzotin', cat: 'race', cost: 3, desc: '-2 movimenti a un cavallo a scelta.' },
-      avv_demarchis: { id: 'avv_demarchis', name: 'Avv. De Marchis', cat: 'prep', cost: 4, desc: '+2 Lire e pesca 1 carta.' },
-      sprone_denari: { id: 'sprone_denari', name: 'Sprone Denari', cat: 'race', cost: 4, desc: 'Soldatino +2.' },
-      sprone_coppe: { id: 'sprone_coppe', name: 'Sprone Coppe', cat: 'race', cost: 4, desc: 'King +2.' },
-      sprone_spade: { id: 'sprone_spade', name: 'Sprone Spade', cat: 'race', cost: 4, desc: "D'Artagnan +2." },
-      sprone_bastoni: { id: 'sprone_bastoni', name: 'Sprone Bastoni', cat: 'race', cost: 4, desc: 'Bernadette +2.' },
-      mandrakata: { id: 'mandrakata', name: 'La Mandrakata', cat: 'race', cost: 7, desc: 'Sposta le scommesse di gara sulla tua scuderia (+1), altri 3 (-1). Bruciata.' }
-    };
-
-    const NAP_VALUES = ['A', '2', '3', '4', '5', '6', '7', 'F', 'C', 'R'];
-    const NAP_VALUE_BONUSES = { A: 5, R: 3, C: 2, F: 1 };
-
-    function shuffle(arr) {
-      const a = [...arr];
-      for (let i = a.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [a[i], a[j]] = [a[j], a[i]];
+    function drawOneCard(p) {
+      if (p.deck.length === 0) {
+        if (p.discard.length === 0) return;
+        p.deck = shuffle(p.discard);
+        p.discard = [];
       }
-      return a;
+      if (p.deck.length > 0) p.hand.push(p.deck.pop());
     }
 
-    function getHorseMeta(id) {
-      return HORSES.find(h => h.id === id) || HORSES[0];
-    }
-
-    function getSuitSVG(horseId, size = 16) {
-      const m = getHorseMeta(horseId);
-      if (horseId === 'soldatino') {
-        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${m.color}" class="inline-block shrink-0"><circle cx="12" cy="12" r="10" stroke="#78350f" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="#fef3c7"/></svg>`;
+    function drawToHandSize(p, targetSize = 4) {
+      while (p.hand.length < targetSize) {
+        const before = p.hand.length;
+        drawOneCard(p);
+        if (p.hand.length === before) break;
       }
-      if (horseId === 'king') {
-        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${m.color}" class="inline-block shrink-0"><path d="M5 4h14v4a7 7 0 01-6 6.9V19h4v2H7v-2h4v-4.1A7 7 0 015 8V4z"/></svg>`;
-      }
-      if (horseId === 'dartagnan') {
-        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${m.color}" class="inline-block shrink-0"><path d="M19 3l2 2-9 9 2 2-1.5 1.5L9 14l-4 4-2-2 4-4-3.5-3.5L5 7l2 2 9-9 3 3z"/></svg>`;
-      }
-      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${m.color}" class="inline-block shrink-0"><rect x="10" y="3" width="4" height="18" rx="2"/><circle cx="12" cy="6" r="3" fill="#bbf7d0"/></svg>`;
     }
 
-    function buildStarterDeck() {
-      return shuffle(['spiccioli','spiccioli','spiccioli','spiccioli','spiccioli','spiccioli','incitamento','passo_falso','soffiata','soffiata']);
-    }
+    function initGame(playerName, trackKey, playerCount = 4, onlineNames = null) {
+      const track = TRACKS[trackKey] || TRACKS.agnano;
+      const botPool = ['Er Pomata (Bot)', 'Manzotin (Bot)', 'Felice (Bot)', 'Avv. De Marchis (Bot)'];
+      const players = [];
 
-    function buildMarketDeck() {
-      return shuffle([
-        'pronostico','pronostico','pronostico',
-        'prestito','prestito','prestito',
-        'er_pomata','er_pomata',
-        'manzotin','manzotin','manzotin',
-        'avv_demarchis','avv_demarchis',
-        'sprone_denari','sprone_denari','sprone_coppe','sprone_coppe','sprone_spade','sprone_spade','sprone_bastoni','sprone_bastoni',
-        'mandrakata'
-      ]);
-    }
-
-    function buildRaceDeckAndTraps() {
-      const full = [];
-      for (const h of HORSES) {
-        for (const v of NAP_VALUES) {
-          full.push({ horse: h.id, value: v });
+      if (onlineNames && onlineNames.length > 0) {
+        for (let i = 0; i < playerCount; i++) {
+          const isBot = i >= onlineNames.length;
+          players.push({
+            name: isBot ? botPool[(i - onlineNames.length) % botPool.length] : onlineNames[i],
+            isBot,
+            lire: 4,
+            pv: 0,
+            marketDiscount: 0,
+            stableHorse: null,
+            prepBets: { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 },
+            raceBets: { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 },
+            currentTurnRaceBetHorse: null,
+            boughtThisTurn: false,
+            raceCardPlayedThisTurn: false,
+            deck: buildStarterDeck(),
+            discard: [],
+            hand: [],
+            burnedCards: []
+          });
+        }
+      } else {
+        players.push({
+          name: playerName || 'Mandrake',
+          isBot: false,
+          lire: 4,
+          pv: 0,
+          marketDiscount: 0,
+          stableHorse: null,
+          prepBets: { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 },
+          raceBets: { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 },
+          currentTurnRaceBetHorse: null,
+          boughtThisTurn: false,
+          raceCardPlayedThisTurn: false,
+          deck: buildStarterDeck(),
+          discard: [],
+          hand: [],
+          burnedCards: []
+        });
+        for (let i = 1; i < playerCount; i++) {
+          players.push({
+            name: botPool[(i - 1) % botPool.length],
+            isBot: true,
+            lire: 4,
+            pv: 0,
+            marketDiscount: 0,
+            stableHorse: null,
+            prepBets: { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 },
+            raceBets: { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 },
+            currentTurnRaceBetHorse: null,
+            boughtThisTurn: false,
+            raceCardPlayedThisTurn: false,
+            deck: buildStarterDeck(),
+            discard: [],
+            hand: [],
+            burnedCards: []
+          });
         }
       }
-      const shuffled = shuffle(full);
-      const traps = shuffled.slice(0, 9).map((c, idx) => ({ level: idx + 1, horse: c.horse, value: c.value, revealed: false }));
-      const raceDeck = shuffled.slice(9);
-      return { traps, raceDeck };
+
+      const marketDeck = buildMarketDeck();
+      const market = [];
+      for (let i = 0; i < 5 && marketDeck.length > 0; i++) market.push(marketDeck.pop());
+      const { traps, raceDeck } = buildRaceDeckAndTraps();
+
+      players.forEach(p => drawToHandSize(p, 4));
+      myLocalPeeked = [];
+
+      state = {
+        trackName: track.name,
+        totalRaces: track.races,
+        currentRace: 1,
+        phase: 'prep',
+        prepRound: 1,
+        bellRungBy: null,
+        bellRemaining: 0,
+        activePlayerIndex: 0,
+        horses: { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 },
+        horseTrail: { soldatino: {}, king: {}, dartagnan: {}, bernadette: {} },
+        traps,
+        raceDeck,
+        raceStack: [],
+        marketDeck,
+        market,
+        players,
+        lastCardLabel: '—',
+        logs: [`Benvenuti a ${track.name} (${track.races} gare)! Inizia la Fase Preparazione (max ${MAX_PREP_ROUNDS} turni).`]
+      };
+
+      document.getElementById('setup-screen').classList.add('hidden');
+      broadcastState();
+      render();
+      maybeRunBotTurn();
     }
 
     // =========================================================================
