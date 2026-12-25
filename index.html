@@ -255,6 +255,124 @@
 
   <script>
     // =========================================================================
+    // COSTANTI, CARTE, CAVALLI E HELPER MANCANTI
+    // =========================================================================
+    const MAX_PREP_ROUNDS = 4;
+    const BELL_COST = 2;
+
+    const TRACKS = {
+      agnano: { name: 'Agnano', races: 1 },
+      capannelle: { name: 'Capannelle', races: 2 },
+      tordivalle: { name: 'Tor di Valle', races: 4 }
+    };
+
+    const HORSES = [
+      {
+        id: 'soldatino', name: 'Soldatino', suit: 'Denari', color: '#f59e0b',
+        prepText: '+2 Lire ogni scommessa preparatoria.',
+        raceBase: '+1 Lira', raceLoyalty: '+2 Lire extra (tot +3 L)'
+      },
+      {
+        id: 'king', name: 'King', suit: 'Coppe', color: '#ef4444',
+        prepText: '+1 PV ogni scommessa preparatoria.',
+        raceBase: '+1 PV', raceLoyalty: '+1 PV extra (tot +2 PV)'
+      },
+      {
+        id: 'dartagnan', name: "D'Artagnan", suit: 'Spade', color: '#38bdf8',
+        prepText: 'Sconto +1L mercato (max 2L) oppure brucia 1 carta.',
+        raceBase: '1 carta gratis dal mercato', raceLoyalty: 'Brucia 1 carta dalla mano'
+      },
+      {
+        id: 'bernadette', name: 'Bernadette', suit: 'Bastoni', color: '#22c55e',
+        prepText: 'Mazzo Truccato: sbircia 3 Napoletane, metti 1 in fondo.',
+        raceBase: 'Sbircia prossima Napoletana', raceLoyalty: 'Sbircia e rimescola le prossime 3'
+      }
+    ];
+
+    const NAP_VALUE_BONUSES = { A: 5, R: 3, C: 2, F: 1 };
+
+    const CARD_DEFS = {
+      spiccioli: { id: 'spiccioli', name: 'Spiccioli', cat: 'both', cost: 0, desc: '+1 Lira.' },
+      incitamento: { id: 'incitamento', name: 'Incitamento', cat: 'race', cost: 0, desc: '+1 movimento a un cavallo a scelta.' },
+      passo_falso: { id: 'passo_falso', name: 'Passo Falso', cat: 'race', cost: 0, desc: '-1 movimento a un cavallo a scelta.' },
+      soffiata: { id: 'soffiata', name: 'Soffiata', cat: 'both', cost: 0, desc: 'Guarda segretamente la prossima carta napoletana.' },
+      pronostico: { id: 'pronostico', name: 'Pronostico', cat: 'both', cost: 2, desc: 'Guarda le prossime 3 napoletane e le rimescola.' },
+      prestito: { id: 'prestito', name: 'Prestito Usuraio', cat: 'prep', cost: 2, desc: '+2 Lire e -1 PV.' },
+      er_pomata: { id: 'er_pomata', name: 'Er Pomata', cat: 'prep', cost: 3, desc: '+3 Lire e brucia 1 carta dalla mano.' },
+      manzotin: { id: 'manzotin', name: 'Manzotin', cat: 'race', cost: 3, desc: '-2 movimenti a un cavallo a scelta.' },
+      avv_demarchis: { id: 'avv_demarchis', name: 'Avv. De Marchis', cat: 'prep', cost: 4, desc: '+2 Lire e pesca 1 carta.' },
+      sprone_denari: { id: 'sprone_denari', name: 'Sprone Denari', cat: 'race', cost: 4, desc: 'Soldatino +2.' },
+      sprone_coppe: { id: 'sprone_coppe', name: 'Sprone Coppe', cat: 'race', cost: 4, desc: 'King +2.' },
+      sprone_spade: { id: 'sprone_spade', name: 'Sprone Spade', cat: 'race', cost: 4, desc: "D'Artagnan +2." },
+      sprone_bastoni: { id: 'sprone_bastoni', name: 'Sprone Bastoni', cat: 'race', cost: 4, desc: 'Bernadette +2.' },
+      mandrakata: { id: 'mandrakata', name: 'La Mandrakata', cat: 'race', cost: 7, desc: 'Sposta le scommesse di gara sulla tua scuderia (+1); gli altri -1. Bruciata dopo l’uso.' }
+    };
+
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function buildStarterDeck() {
+      return shuffle([
+        'spiccioli', 'spiccioli', 'spiccioli', 'spiccioli', 'spiccioli', 'spiccioli',
+        'incitamento', 'passo_falso', 'soffiata', 'soffiata'
+      ]);
+    }
+
+    function buildMarketDeck() {
+      return shuffle([
+        'pronostico', 'pronostico', 'pronostico',
+        'prestito', 'prestito', 'prestito',
+        'er_pomata', 'er_pomata',
+        'manzotin', 'manzotin', 'manzotin',
+        'avv_demarchis', 'avv_demarchis',
+        'sprone_denari', 'sprone_denari',
+        'sprone_coppe', 'sprone_coppe',
+        'sprone_spade', 'sprone_spade',
+        'sprone_bastoni', 'sprone_bastoni',
+        'mandrakata'
+      ]);
+    }
+
+    function buildRaceDeckAndTraps() {
+      const values = ['A', '2', '3', '4', '5', '6', '7', 'F', 'C', 'R'];
+      const fullDeck = [];
+      HORSES.forEach(h => {
+        values.forEach(v => fullDeck.push({ horse: h.id, value: v }));
+      });
+      const shuffled = shuffle(fullDeck);
+      const traps = [];
+      for (let lvl = 1; lvl <= 9; lvl++) {
+        const card = shuffled.pop();
+        traps.push({ level: lvl, horse: card.horse, value: card.value, revealed: false });
+      }
+      return { traps, raceDeck: shuffled };
+    }
+
+    function getHorseMeta(horseId) {
+      return HORSES.find(h => h.id === horseId) || HORSES[0];
+    }
+
+    function getSuitSVG(horseId, size = 14) {
+      const color = getHorseMeta(horseId).color;
+      if (horseId === 'soldatino') {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" class="inline shrink-0"><circle cx="12" cy="12" r="9" fill="${color}" stroke="#fff" stroke-width="1.5"/><circle cx="12" cy="12" r="4" fill="#78350f"/></svg>`;
+      }
+      if (horseId === 'king') {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" class="inline shrink-0"><path d="M7 4h10l-1 7a4 4 0 0 1-8 0L7 4zm5 11v4m-4 2h8" fill="${color}" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+      }
+      if (horseId === 'dartagnan') {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" class="inline shrink-0"><path d="M12 2l3 5v9l-3 2-3-2V7l3-5zm-4 14h8m-4 2v4" fill="${color}" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+      }
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" class="inline shrink-0"><path d="M12 3c2 0 3 2 3 4 0 2-1 4-1 7v6h-4v-6c0-3-1-5-1-7 0-2 1-4 3-4z" fill="${color}" stroke="#fff" stroke-width="1.5"/></svg>`;
+    }
+
+    // =========================================================================
     // VARIABILI DI STATO E INIZIALIZZAZIONE
     // =========================================================================
     let state = null;
