@@ -380,6 +380,37 @@
     let selectedTrackKey = 'agnano';
     let selectedPlayerCount = 4;
 
+    // Stato di rete PeerJS (multiplayer online)
+    const net = {
+      isOnline: false,
+      isHost: false,
+      roomCode: '',
+      myPlayerIndex: 0,
+      peer: null,
+      conns: [],
+      hostConn: null,
+      lobbyPlayers: []
+    };
+
+    function broadcastState() {
+      if (!net.isOnline || !net.isHost || !state) return;
+      const payload = JSON.stringify({ type: 'state', state });
+      net.conns.forEach(conn => {
+        if (conn && conn.open) {
+          try { conn.send(payload); } catch (e) { /* connessione chiusa */ }
+        }
+      });
+    }
+
+    function sendActionToHost(action) {
+      if (!net.isOnline || net.isHost || !net.hostConn || !net.hostConn.open) return;
+      try {
+        net.hostConn.send(JSON.stringify({ type: 'action', action }));
+      } catch (e) {
+        setRoomStatus('Errore invio azione: ' + e.message);
+      }
+    }
+
     function drawOneCard(p) {
       if (p.deck.length === 0) {
         if (p.discard.length === 0) return;
