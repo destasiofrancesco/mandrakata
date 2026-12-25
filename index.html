@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Febbre da Cavallo - La Mandrakata</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script>window.Peer || document.write('<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');</script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
   <style>
     body {
@@ -123,7 +124,7 @@
         <div id="room-lobby" class="hidden mt-3 p-3 rounded-xl bg-purple-950/60 border border-purple-400/30 space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="text-xs font-bold text-purple-100">Codice Stanza: <span id="lobby-room-code" class="text-amber-300 font-black tracking-widest text-sm">----</span></div>
-            <button id="btn-copy-room" type="button" class="px-2.5 py-1 rounded-lg bg-amber-400 text-emerald-950 text-[10px] font-black">Copia Codice</button>
+            <button id="btn-copy-room" type="button" class="px-2.5 py-1 rounded-lg bg-amber-400 text-emerald-950 text-[10px] font-black">Copia invito</button>
           </div>
           <div id="lobby-players" class="text-[11px] text-emerald-100"></div>
           <button id="btn-start-online" class="hidden w-full py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-emerald-950 text-xs font-black">
@@ -386,28 +387,140 @@
       isHost: false,
       roomCode: '',
       myPlayerIndex: 0,
+      myName: '',
       peer: null,
       conns: [],
       hostConn: null,
-      lobbyPlayers: []
+      lobbyPlayers: [],
+      roomOpened: false,  // la stanza è già stata aperta almeno una volta (il codice è stato condiviso)
+      tries: 0,
+      retryTimer: null,
+      kicked: false
     };
+    const PEER_PREFIX = 'fdc-mandrakata-';
+    const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // niente 0/O e 1/I, che si confondono
+    const NET_ERRORS = ['network', 'server-error', 'socket-error', 'socket-closed'];
+
+    function newRoomCode() {
+      let s = '';
+      for (let i = 0; i < 4; i++) s += ROOM_CHARS[Math.floor(Math.random() * ROOM_CHARS.length)];
+      return s;
+    }
+
+    // chiude una stanza precedente prima di aprirne o raggiungerne un'altra
+    function resetNet() {
+      clearTimeout(net.retryTimer);
+      try { if (net.peer && !net.peer.destroyed) net.peer.destroy(); } catch (e) { /* già chiusa */ }
+      Object.assign(net, { isOnline: false, isHost: false, roomCode: '', myPlayerIndex: 0, peer: null, conns: [], hostConn: null,
+        lobbyPlayers: [], roomOpened: false, tries: 0, retryTimer: null, kicked: false });
+    }
 
     function broadcastState() {
       if (!net.isOnline || !net.isHost || !state) return;
       const payload = JSON.stringify({ type: 'state', state });
+      net.conns = net.conns.filter(c => c && c.open);
       net.conns.forEach(conn => {
-        if (conn && conn.open) {
-          try { conn.send(payload); } catch (e) { /* connessione chiusa */ }
-        }
+        try { conn.send(payload); } catch (e) { /* connessione chiusa */ }
       });
     }
 
+    // messaggio privato dall'host a un solo giocatore (carte sbirciate, scelte personali)
+    function sendToPlayer(pIdx, msg) {
+      const conn = net.conns.find(c => c && c.open && c.playerIndex === pIdx);
+      if (conn) { try { conn.send(JSON.stringify(msg)); } catch (e) { /* connessione chiusa */ } }
+    }
+
     function sendActionToHost(action) {
-      if (!net.isOnline || net.isHost || !net.hostConn || !net.hostConn.open) return;
+      if (!net.isOnline || net.isHost) return;
+      if (!net.hostConn || !net.hostConn.open) {
+        setRoomStatus("Connessione con l'host persa: mi ricollego…");
+        connectToHost();
+        return;
+      }
       try {
         net.hostConn.send(JSON.stringify({ type: 'action', action }));
       } catch (e) {
         setRoomStatus('Errore invio azione: ' + e.message);
+      }
+    }
+
+    // si può agire solo nel proprio turno e solo mentre la gara è in corso
+    function myTurn() {
+      return !!state && (state.phase === 'prep' || state.phase === 'race') && state.activePlayerIndex === getMyIndex();
+    }
+
+    // =========================================================================
+    // INFORMAZIONI SEGRETE: arrivano solo a chi le ha guadagnate
+    // =========================================================================
+    function plainCards(cards) { return cards.map(c => ({ horse: c.horse, value: c.value })); }
+
+    function showPeekLocal(title, cards, note, silent) {
+      myLocalPeeked = note === 'rimescolate' ? [] : plainCards(cards);
+      if (!silent) {
+        const html = cards.map((c, i) => `<div class="p-2 rounded-lg bg-emerald-900/60 border border-amber-400/40 font-black text-amber-200">${cards.length > 1 && note !== 'rimescolate' ? (i === 0 ? 'Prossima: ' : `#${i + 1}: `) : ''}${getSuitSVG(c.horse, 16)} ${c.value} di ${getHorseMeta(c.horse).suit} (${getHorseMeta(c.horse).name})</div>`).join('')
+          + (note === 'rimescolate' ? '<div class="text-[11px] text-amber-200 mt-2">Queste carte sono state rimescolate tra loro: sai quali sono, non in che ordine.</div>' : '');
+        showModal(title, html);
+      }
+      render();
+    }
+
+    function showPeekTo(pIdx, title, cards, note, silent) {
+      const p = state.players[pIdx];
+      if (!p || p.isBot || !cards.length) return;
+      if (pIdx === getMyIndex()) showPeekLocal(title, cards, note, silent);
+      else if (net.isOnline && net.isHost) sendToPlayer(pIdx, { type: 'peek', title, cards: plainCards(cards), note, silent: !!silent });
+    }
+
+    // Mazzo Truccato di Bernadette: una delle prime 3 napoletane va in fondo al mazzo
+    function bernadetteBottom(pIdx, card) {
+      const p = state.players[pIdx];
+      if (!p || !card) return false;
+      const top = state.raceDeck.slice(-3);
+      const k = top.findIndex(c => c.horse === card.horse && c.value === card.value);
+      if (k < 0) return false;
+      const removed = state.raceDeck.splice(state.raceDeck.length - top.length + k, 1)[0];
+      state.raceDeck.unshift(removed);
+      addLog(`${p.name} usa il Mazzo Truccato di Bernadette.`);
+      showPeekTo(pIdx, '', state.raceDeck.slice(-2).reverse(), null, true);
+      return true;
+    }
+
+    function openBernadetteChoice(cards, onPick) {
+      const btns = cards.map(c => ({
+        label: `Metti in fondo: ${c.value} ${getHorseMeta(c.horse).suit}`,
+        className: 'px-3 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-bold',
+        onClick: () => onPick(c)
+      }));
+      myLocalPeeked = plainCards(cards);
+      showModal('Bernadette — Il Mazzo Truccato', 'Guarda le prime 3 carte napoletane e scegline 1 da mettere in fondo:', btns);
+      render();
+    }
+
+    // per bot e giocatori collegati da lontano: brucia la carta meno utile senza chiedere
+    function autoBurn(p) {
+      if (!p.hand.length) return;
+      const order = ['spiccioli', 'passo_falso', 'soffiata', 'prestito'];
+      let i = -1;
+      for (const id of order) { i = p.hand.indexOf(id); if (i >= 0) break; }
+      if (i < 0) i = 0;
+      const b = p.hand.splice(i, 1)[0];
+      p.burnedCards.push(b);
+      addLog(`${p.name} brucia ${CARD_DEFS[b].name}.`);
+    }
+
+    // fine gara / fine torneo: il riepilogo lo vedono tutti
+    let shownEndId = 0;
+    function showEndModal() {
+      if (!state || !state.endSummary || state.endId === shownEndId) return;
+      shownEndId = state.endId;
+      const canDecide = !net.isOnline || net.isHost;
+      if (state.phase === 'raceEnd') {
+        showModal(`Fine Gara ${state.currentRace}/${state.totalRaces}!`, state.endSummary + (canDecide ? '' : '<div class="mt-2 text-amber-200">Aspetta che l\'host avvii la prossima gara.</div>'),
+          canDecide ? [{ label: 'Prossima Gara', onClick: startNextRace }] : [{ label: 'Ok' }]);
+      } else if (state.phase === 'over') {
+        showModal('Fine Torneo!', state.endSummary, [
+          { label: 'Nuova Partita', onClick: () => document.getElementById('setup-screen').classList.remove('hidden') }
+        ]);
       }
     }
 
@@ -552,93 +665,248 @@
     }
 
     function createOnlineRoom() {
+      if (!window.Peer) { setRoomStatus('Non riesco a caricare il modulo online (PeerJS): controlla la connessione e ricarica la pagina.'); return; }
       const myName = document.getElementById('player-name-input').value.trim() || 'Mandrake';
-      const code = Math.random().toString(36).substring(2, 6).toUpperCase();
+      resetNet();
+      state = null;
       net.isOnline = true;
       net.isHost = true;
-      net.roomCode = code;
       net.myPlayerIndex = 0;
-      net.conns = [];
-      net.lobbyPlayers = [{ name: myName, isHost: true }];
+      net.myName = myName;
+      net.lobbyPlayers = [{ name: myName, isHost: true, online: true }];
+      openHostPeer(newRoomCode());
+    }
 
-      setRoomStatus('Connessione al server PeerJS...');
-      try {
-        net.peer = new Peer('fdc-mandrakata-' + code);
-        net.peer.on('open', () => {
-          setRoomStatus('Stanza pronta! Manda il link e il codice al tuo amico.');
-          renderLobby();
-        });
-        net.peer.on('connection', conn => {
-          conn.on('open', () => {
-            net.conns.push(conn);
-          });
-          conn.on('data', raw => {
-            const msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
-            if (msg.type === 'join') {
-              const pIdx = net.lobbyPlayers.length;
-              if (pIdx >= selectedPlayerCount) return;
-              net.lobbyPlayers.push({ name: msg.name || `Giocatore ${pIdx + 1}`, isHost: false });
-              conn.send(JSON.stringify({ type: 'welcome', playerIndex: pIdx, lobbyPlayers: net.lobbyPlayers }));
-              net.conns.forEach(c => { if (c.open) c.send(JSON.stringify({ type: 'lobby', lobbyPlayers: net.lobbyPlayers })); });
-              renderLobby();
-            } else if (msg.type === 'action' && state) {
-              handleRemoteAction(msg.action);
-            }
-          });
-        });
-        net.peer.on('error', err => setRoomStatus('Errore stanza: ' + err.message));
-      } catch (e) {
-        setRoomStatus('PeerJS non disponibile: ' + e.message);
+    function openHostPeer(code) {
+      net.roomCode = code;
+      setRoomStatus('Connessione al server PeerJS…');
+      let peer;
+      try { peer = new Peer(PEER_PREFIX + code, { debug: 1 }); }
+      catch (e) { setRoomStatus('PeerJS non disponibile: ' + e.message); return; }
+      net.peer = peer;
+      peer.on('open', () => {
+        if (net.peer !== peer) return;
+        net.tries = 0;
+        net.roomOpened = true;
+        setRoomStatus('Stanza pronta! Manda il codice o l\'invito agli amici. Tieni aperta questa pagina: se la chiudi, la stanza si interrompe.');
+        renderLobby();
+      });
+      peer.on('connection', conn => setupHostConn(conn));
+      // il server di PeerJS a volte cade (o il telefono mette la pagina in pausa): ci si ricollega da soli
+      peer.on('disconnected', () => {
+        if (net.peer !== peer || peer.destroyed) return;
+        setRoomStatus('Collegamento al server perso, mi ricollego…');
+        setTimeout(() => { try { if (!peer.destroyed && peer.disconnected) peer.reconnect(); } catch (e) { /* riprova al prossimo giro */ } }, 1500);
+      });
+      peer.on('error', err => {
+        if (net.peer !== peer) return;
+        if (err.type === 'unavailable-id') {
+          peer.destroy();
+          // codice già occupato: se nessuno lo conosce ancora se ne prende un altro, altrimenti si riprova lo stesso
+          if (!net.roomOpened) return openHostPeer(newRoomCode());
+          if (net.tries++ < 10) { setRoomStatus('Riapro la stanza…'); setTimeout(() => { if (net.peer === peer) openHostPeer(code); }, 3000); }
+          return;
+        }
+        if (NET_ERRORS.includes(err.type)) {
+          if (!peer.open && net.tries < 6) {
+            net.tries++;
+            setRoomStatus(`Il server non risponde, riprovo (${net.tries}/6)…`);
+            peer.destroy();
+            setTimeout(() => { if (net.peer === peer) openHostPeer(code); }, 2000 * net.tries);
+          }
+          return;
+        }
+        if (err.type === 'peer-unavailable') return; // riguarda un singolo collegamento, non la stanza
+        setRoomStatus('Errore stanza: ' + (err.type ? err.type + ' — ' : '') + err.message);
+      });
+    }
+
+    function setupHostConn(conn) {
+      conn.on('open', () => { if (!net.conns.includes(conn)) net.conns.push(conn); });
+      conn.on('data', raw => {
+        let msg;
+        try { msg = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { return; }
+        if (!msg) return;
+        if (msg.type === 'join') hostHandleJoin(conn, msg);
+        else if (msg.type === 'action' && state && typeof conn.playerIndex === 'number') {
+          const action = msg.action || {};
+          action.playerIndex = conn.playerIndex; // il giocatore è quello del collegamento, non quello dichiarato
+          handleRemoteAction(action);
+        }
+      });
+      conn.on('close', () => {
+        net.conns = net.conns.filter(c => c !== conn);
+        if (!state) {
+          // in sala d'attesa: chi se ne va libera il posto
+          if (conn.lobbyEntry) { net.lobbyPlayers = net.lobbyPlayers.filter(p => p !== conn.lobbyEntry); sendLobby(); }
+          return;
+        }
+        const idx = conn.playerIndex, p = state.players[idx];
+        if (p && !p.isBot && !net.conns.some(c => c.open && c.playerIndex === idx)) {
+          p.offline = true;
+          addLog(`${p.name} si è disconnesso: finché non rientra gioca un bot al suo posto.`);
+          broadcastState();
+          render();
+          maybeRunBotTurn();
+        }
+      });
+    }
+
+    function hostHandleJoin(conn, msg) {
+      let name = String(msg.name || '').trim().slice(0, 18) || 'Giocatore';
+      if (state) {
+        // partita già iniziata: può rientrare solo chi c'era (stesso nome)
+        const idx = state.players.findIndex((p, i) => i > 0 && !p.isBot && p.name === name);
+        if (idx > 0) {
+          net.conns.filter(c => c !== conn && c.playerIndex === idx).forEach(c => { try { c.close(); } catch (e) { /* già chiusa */ } });
+          conn.playerIndex = idx;
+          state.players[idx].offline = false;
+          try { conn.send(JSON.stringify({ type: 'welcome', playerIndex: idx, lobbyPlayers: net.lobbyPlayers })); } catch (e) { /* già chiusa */ }
+          addLog(`${name} è rientrato nella partita.`);
+          broadcastState();
+          render();
+        } else {
+          try { conn.send(JSON.stringify({ type: 'full', reason: 'La partita è già iniziata.' })); } catch (e) { /* già chiusa */ }
+        }
+        return;
       }
+      if (net.lobbyPlayers.length >= selectedPlayerCount) {
+        try { conn.send(JSON.stringify({ type: 'full', reason: 'La stanza è piena.' })); } catch (e) { /* già chiusa */ }
+        return;
+      }
+      if (net.lobbyPlayers.some(p => p.name === name)) name = `${name} ${net.lobbyPlayers.length + 1}`;
+      conn.lobbyEntry = { name, isHost: false, online: true };
+      net.lobbyPlayers.push(conn.lobbyEntry);
+      sendLobby();
+    }
+
+    // ricalcola il posto di ognuno e lo comunica a tutti
+    function sendLobby() {
+      const lobby = net.lobbyPlayers.map(p => ({ name: p.name, isHost: !!p.isHost }));
+      net.conns.forEach(c => {
+        if (!c.lobbyEntry) return;
+        c.playerIndex = net.lobbyPlayers.indexOf(c.lobbyEntry);
+        if (c.open && c.playerIndex >= 0) { try { c.send(JSON.stringify({ type: 'welcome', playerIndex: c.playerIndex, lobbyPlayers: lobby })); } catch (e) { /* già chiusa */ } }
+      });
+      renderLobby();
     }
 
     function joinOnlineRoom() {
+      if (!window.Peer) { setRoomStatus('Non riesco a caricare il modulo online (PeerJS): controlla la connessione e ricarica la pagina.'); return; }
       const myName = document.getElementById('player-name-input').value.trim() || 'Felice';
-      const code = document.getElementById('room-code-input').value.trim().toUpperCase();
+      const code = document.getElementById('room-code-input').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (!code) { setRoomStatus('Inserisci un codice stanza valido.'); return; }
+      resetNet();
+      state = null;
       net.isOnline = true;
       net.isHost = false;
       net.roomCode = code;
+      net.myName = myName;
 
-      setRoomStatus(`Ingresso nella stanza ${code}...`);
-      try {
-        net.peer = new Peer();
-        net.peer.on('open', () => {
-          const conn = net.peer.connect('fdc-mandrakata-' + code);
-          net.hostConn = conn;
-          conn.on('open', () => {
-            conn.send(JSON.stringify({ type: 'join', name: myName }));
-          });
-          conn.on('data', raw => {
-            const msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
-            if (msg.type === 'welcome') {
-              net.myPlayerIndex = msg.playerIndex;
-              net.lobbyPlayers = msg.lobbyPlayers;
-              setRoomStatus(`Entrato nella stanza ${code}! Attendi che l'host avvii.`);
-              renderLobby();
-            } else if (msg.type === 'lobby') {
-              net.lobbyPlayers = msg.lobbyPlayers;
-              renderLobby();
-            } else if (msg.type === 'state') {
-              try {
-                state = msg.state;
-                document.getElementById('setup-screen').classList.add('hidden');
-                render();
-              } catch (err) {
-                showModal('Errore di sincronizzazione', `<div class="text-red-300 font-mono text-[11px]">${err && err.message ? err.message : err}</div>`);
-              }
-            }
-          });
-        });
-        net.peer.on('error', err => setRoomStatus('Errore connessione: ' + err.message));
-      } catch (e) {
-        setRoomStatus('PeerJS non disponibile: ' + e.message);
+      setRoomStatus(`Ingresso nella stanza ${code}…`);
+      let peer;
+      try { peer = new Peer({ debug: 1 }); }
+      catch (e) { setRoomStatus('PeerJS non disponibile: ' + e.message); return; }
+      net.peer = peer;
+      peer.on('open', () => { if (net.peer === peer) connectToHost(); });
+      peer.on('disconnected', () => {
+        if (net.peer !== peer || peer.destroyed) return;
+        setTimeout(() => { try { if (!peer.destroyed && peer.disconnected) peer.reconnect(); } catch (e) { /* riprova al prossimo giro */ } }, 1500);
+      });
+      peer.on('error', err => {
+        if (net.peer !== peer || net.kicked) return;
+        if (err.type === 'peer-unavailable') {
+          scheduleRetry(`Stanza ${code} non trovata: l'host non l'ha ancora aperta, ha chiuso la pagina o il codice è sbagliato. Riprovo…`);
+        } else if (NET_ERRORS.includes(err.type)) {
+          scheduleRetry('Problema di rete, riprovo…');
+        } else {
+          setRoomStatus('Errore connessione: ' + (err.type ? err.type + ' — ' : '') + err.message);
+        }
+      });
+    }
+
+    function scheduleRetry(msg) {
+      clearTimeout(net.retryTimer);
+      if (net.kicked || !net.peer || net.peer.destroyed) return;
+      if (net.tries >= 20) { setRoomStatus(msg.replace(' Riprovo…', '').replace(', riprovo…', '.') + ' Controlla il codice e premi di nuovo Entra.'); return; }
+      net.tries++;
+      setRoomStatus(`${msg} (${net.tries}/20)`);
+      net.retryTimer = setTimeout(connectToHost, 3000);
+    }
+
+    function connectToHost() {
+      const peer = net.peer;
+      if (!net.isOnline || net.isHost || net.kicked || !peer || peer.destroyed) return;
+      if (net.hostConn && net.hostConn.open) return;
+      if (peer.disconnected) { try { peer.reconnect(); } catch (e) { /* ci riprova scheduleRetry */ } }
+      if (!peer.open) { scheduleRetry('Collegamento al server…'); return; }
+      const conn = peer.connect(PEER_PREFIX + net.roomCode, { reliable: true });
+      net.hostConn = conn;
+      // se il collegamento non si apre (rete che blocca), si riprova invece di restare appesi
+      const watchdog = setTimeout(() => {
+        if (net.hostConn === conn && !conn.open) { try { conn.close(); } catch (e) { /* già chiusa */ } net.hostConn = null; scheduleRetry('Il collegamento non si apre, riprovo…'); }
+      }, 12000);
+      conn.on('open', () => {
+        clearTimeout(watchdog);
+        net.tries = 0;
+        conn.send(JSON.stringify({ type: 'join', name: net.myName }));
+      });
+      conn.on('data', raw => clientHandleMessage(raw));
+      conn.on('close', () => {
+        clearTimeout(watchdog);
+        if (net.hostConn !== conn) return;
+        net.hostConn = null;
+        if (!net.kicked) scheduleRetry("Connessione con l'host persa, mi ricollego…");
+      });
+    }
+
+    function clientHandleMessage(raw) {
+      let msg;
+      try { msg = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { return; }
+      if (!msg) return;
+      if (msg.type === 'welcome') {
+        net.myPlayerIndex = msg.playerIndex;
+        if (msg.lobbyPlayers) net.lobbyPlayers = msg.lobbyPlayers;
+        setRoomStatus(state ? 'Rientrato nella partita!' : `Entrato nella stanza ${net.roomCode}! Attendi che l'host avvii.`);
+        renderLobby();
+        if (state) render();
+      } else if (msg.type === 'lobby') {
+        net.lobbyPlayers = msg.lobbyPlayers;
+        renderLobby();
+      } else if (msg.type === 'full') {
+        net.kicked = true;
+        clearTimeout(net.retryTimer);
+        setRoomStatus((msg.reason || 'La stanza è piena.') + ' Non puoi entrare.');
+      } else if (msg.type === 'state') {
+        try {
+          state = msg.state;
+          // il promemoria segreto resta finché quelle carte sono ancora in cima al mazzo
+          const top = state.raceDeck.slice(-3);
+          myLocalPeeked = myLocalPeeked.filter(c => top.some(d => d.horse === c.horse && d.value === c.value));
+          document.getElementById('setup-screen').classList.add('hidden');
+          render();
+          showEndModal();
+        } catch (err) {
+          showModal('Errore di sincronizzazione', `<div class="text-red-300 font-mono text-[11px]">${err && err.message ? err.message : err}</div>`);
+        }
+      } else if (msg.type === 'peek') {
+        showPeekLocal(msg.title, msg.cards || [], msg.note, msg.silent);
+      } else if (msg.type === 'bernadette') {
+        openBernadetteChoice(msg.cards || [], card => sendActionToHost({ kind: 'bernadetteBottom', card }));
       }
     }
 
     function handleRemoteAction(action) {
       if (!state || !action) return;
       const pIdx = action.playerIndex;
+      if (action.kind === 'bernadetteBottom') {
+        // scelta arrivata dopo la fine del turno: vale finché quella carta è ancora tra le prime 3
+        bernadetteBottom(pIdx, action.card);
+        broadcastState();
+        render();
+        return;
+      }
+      if (state.phase !== 'prep' && state.phase !== 'race') return;
       if (pIdx !== state.activePlayerIndex) return;
       if (action.kind === 'playCard') executePlayHandCard(pIdx, action.handIdx, action.targetHorse);
       else if (action.kind === 'buyMarket') executeBuyMarketCard(pIdx, action.marketIdx);
@@ -745,22 +1013,12 @@
           showModal("Potere Scuderia D'Artagnan", 'Scegli un bonus di preparazione:', btns);
         }
       } else if (horseId === 'bernadette') {
-        if (!p.isBot && state.raceDeck.length >= 1) {
-          const top3 = state.raceDeck.slice(-3).reverse();
-          myLocalPeeked = top3.map(c => ({ ...c }));
-          const btns = top3.map((c, idx) => ({
-            label: `Metti in fondo: ${c.value} ${getHorseMeta(c.horse).suit}`,
-            className: 'px-3 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-bold',
-            onClick: () => {
-              const deckIdx = state.raceDeck.length - 1 - idx;
-              const removed = state.raceDeck.splice(deckIdx, 1)[0];
-              state.raceDeck.unshift(removed);
-              myLocalPeeked = state.raceDeck.slice(-2).reverse().map(x => ({ ...x }));
-              addLog(`${p.name} usa il Mazzo Truccato di Bernadette.`);
-              render();
-            }
-          }));
-          showModal('Bernadette — Il Mazzo Truccato', 'Guarda le prime 3 carte napoletane e scegline 1 da mettere in fondo:', btns);
+        const pIdx = state.players.indexOf(p);
+        const top3 = plainCards(state.raceDeck.slice(-3).reverse());
+        if (!p.isBot && !p.offline && top3.length && pIdx === getMyIndex()) {
+          openBernadetteChoice(top3, card => { bernadetteBottom(pIdx, card); broadcastState(); render(); });
+        } else if (!p.isBot && !p.offline && top3.length && net.isOnline && net.isHost) {
+          sendToPlayer(pIdx, { type: 'bernadette', cards: top3 });   // la scelta la fa il giocatore sul suo schermo
         } else {
           addLog(`${p.name} usa il Mazzo Truccato di Bernadette.`);
         }
@@ -797,22 +1055,19 @@
           addLog(`Bonus ${m.name}${isLoyalty ? ' + Fedeltà' : ''}: ${p.name} riceve +${g} PV.`);
         } else if (drawnHorse === 'dartagnan') {
           grantFreeMarketDeckCard(p);
-          if (isLoyalty && p.hand.length > 0 && p.isBot) {
-            const b = p.hand.pop();
-            p.burnedCards.push(b);
-            addLog(`Fedeltà D'Artagnan: ${p.name} brucia ${CARD_DEFS[b].name}.`);
-          } else if (isLoyalty && !p.isBot && p === state.players[getMyIndex()] && p.hand.length > 0) {
-            openBurnCardModal(p);
+          if (isLoyalty && p.hand.length > 0) {
+            if (!p.isBot && !p.offline && p === state.players[getMyIndex()]) openBurnCardModal(p);
+            else autoBurn(p);
           }
         } else if (drawnHorse === 'bernadette') {
-          if (!p.isBot && p === state.players[getMyIndex()]) {
-            const n = isLoyalty ? 3 : 1;
-            const cards = state.raceDeck.slice(-n).reverse();
-            myLocalPeeked = cards.map(c => ({ ...c }));
-            if (isLoyalty && cards.length === 3) {
-              const reversed = state.raceDeck.slice(-3);
-              state.raceDeck.splice(-3, 3, ...shuffle(reversed));
-            }
+          const pIdx = state.players.indexOf(p);
+          if (isLoyalty && state.raceDeck.length >= 3) {
+            // Fedeltà: si guardano le prossime 3 e si rimescolano (si sa quali sono, non l'ordine)
+            const top = state.raceDeck.splice(-3, 3);
+            state.raceDeck.push(...shuffle(top));
+            showPeekTo(pIdx, 'Bernadette — Prossime 3 (rimescolate)', top, 'rimescolate');
+          } else {
+            showPeekTo(pIdx, 'Bernadette — Prossima carta', state.raceDeck.slice(-1), null);
           }
           addLog(`Bonus Bernadette${isLoyalty ? ' + Fedeltà' : ''}: ${p.name} controlla le prossime carte napoletane.`);
         }
@@ -848,25 +1103,19 @@
       else if (cid === 'er_pomata') {
         p.lire += 3;
         addLog(`${p.name} gioca Er Pomata (+3 L).`);
-        if (!p.isBot && pIdx === getMyIndex() && p.hand.length > 0) openBurnCardModal(p);
-      } else if (cid === 'soffiata') {
-        if (!p.isBot && pIdx === getMyIndex() && state.raceDeck.length > 0) {
-          const next = state.raceDeck[state.raceDeck.length - 1];
-          myLocalPeeked = [{ ...next }];
-          showModal('Soffiata — Prossima Carta', `<div class="p-3 rounded-xl bg-emerald-900/60 border border-amber-400/50 text-base font-black text-amber-300">${getSuitSVG(next.horse, 22)} ${next.value} di ${getHorseMeta(next.horse).suit} (${getHorseMeta(next.horse).name})</div>`);
+        if (p.hand.length > 0) {
+          if (!p.isBot && !p.offline && pIdx === getMyIndex()) openBurnCardModal(p);
+          else autoBurn(p);
         }
+      } else if (cid === 'soffiata') {
+        if (state.raceDeck.length > 0) showPeekTo(pIdx, 'Soffiata — Prossima Carta', state.raceDeck.slice(-1), null);
         addLog(`${p.name} gioca Soffiata.`);
       } else if (cid === 'pronostico') {
         if (state.raceDeck.length > 0) {
           const n = Math.min(3, state.raceDeck.length);
           const top = state.raceDeck.splice(-n, n);
-          if (!p.isBot && pIdx === getMyIndex()) {
-            const html = [...top].reverse().map(c => `<div class="p-2 rounded-lg bg-emerald-900/60">${getSuitSVG(c.horse, 14)} <b>${c.value} di ${getHorseMeta(c.horse).suit}</b></div>`).join('')
-              + `<div class="text-[11px] text-amber-200 mt-2">Le 3 carte sono state rimescolate tra loro!</div>`;
-            showModal('Pronostico — Prossime 3 (Rimescolate)', html);
-          }
           state.raceDeck.push(...shuffle(top));
-          myLocalPeeked = [];
+          showPeekTo(pIdx, 'Pronostico — Prossime 3 (rimescolate)', top, 'rimescolate');
         }
         addLog(`${p.name} gioca Pronostico (guarda 3 e le rimescola).`);
       }
@@ -874,7 +1123,7 @@
 
     function playHandCard(handIdx) {
       const meIdx = getMyIndex();
-      if (state.activePlayerIndex !== meIdx) return;
+      if (!myTurn()) return;
       const p = state.players[meIdx];
       const cid = p.hand[handIdx];
       const def = CARD_DEFS[cid];
@@ -917,7 +1166,7 @@
 
     function buyMarketCard(marketIdx) {
       const meIdx = getMyIndex();
-      if (state.activePlayerIndex !== meIdx || state.phase !== 'prep') return;
+      if (!myTurn() || state.phase !== 'prep') return;
       if (net.isOnline && !net.isHost) sendActionToHost({ kind: 'buyMarket', playerIndex: meIdx, marketIdx });
       else { executeBuyMarketCard(meIdx, marketIdx); broadcastState(); render(); }
     }
@@ -944,7 +1193,7 @@
 
     function placeBet() {
       const meIdx = getMyIndex();
-      if (state.activePlayerIndex !== meIdx) return;
+      if (!myTurn()) return;
       const hid = document.getElementById('bet-horse-select').value;
       const amt = parseInt(document.getElementById('bet-amount-input').value, 10) || 1;
       const p = state.players[meIdx];
@@ -969,7 +1218,7 @@
 
     function ringBell() {
       const meIdx = getMyIndex();
-      if (state.activePlayerIndex !== meIdx) return;
+      if (!myTurn()) return;
       if (net.isOnline && !net.isHost) sendActionToHost({ kind: 'ringBell', playerIndex: meIdx });
       else { executeRingBell(meIdx); broadcastState(); render(); }
     }
@@ -1103,19 +1352,21 @@
       });
 
       if (state.currentRace < state.totalRaces) {
-        showModal(`Fine Gara ${state.currentRace}/${state.totalRaces}!`, summary, [
-          { label: 'Prossima Gara', onClick: startNextRace }
-        ]);
+        state.phase = 'raceEnd';
       } else {
         const finalStandings = [...state.players].map(p => ({
           name: p.name, lire: p.lire, totalPv: p.pv + Math.floor(p.lire / 5)
         })).sort((a, b) => b.totalPv - a.totalPv || b.lire - a.lire);
         summary += '<hr class="my-2 border-amber-400/30"><b>Classifica Finale (+1 PV ogni 5 L):</b><br>' +
           finalStandings.map((f, i) => `${i + 1}. <b>${f.name}</b> — ${f.totalPv} PV (${f.lire} L)`).join('<br>');
-        showModal('Fine Torneo!', summary, [
-          { label: 'Nuova Partita', onClick: () => document.getElementById('setup-screen').classList.remove('hidden') }
-        ]);
+        state.phase = 'over';
       }
+      // il riepilogo viaggia nello stato, così lo vedono anche gli altri giocatori online
+      state.endSummary = summary;
+      state.endId = (state.endId || 0) + 1;
+      addLog(state.phase === 'over' ? '=== FINE DEL TORNEO ===' : `=== FINE GARA ${state.currentRace}/${state.totalRaces} ===`);
+      broadcastState();
+      showEndModal();
     }
 
     function startNextRace() {
@@ -1146,28 +1397,90 @@
       maybeRunBotTurn();
     }
 
+    // =========================================================================
+    // BOT: giocano i posti vuoti e chi si è disconnesso (solo sul dispositivo dell'host)
+    // =========================================================================
+    let botTimer = null;
     function maybeRunBotTurn() {
       if (!state || (net.isOnline && !net.isHost)) return;
-      const p = state.players[state.activePlayerIndex];
-      if (!p || !p.isBot) return;
-      setTimeout(() => {
-        if (!state || state.players[state.activePlayerIndex] !== p) return;
-        if (state.phase === 'prep') {
-          const spIdx = p.hand.indexOf('spiccioli');
-          if (spIdx !== -1) executePlayHandCard(state.activePlayerIndex, spIdx);
-          const hid = p.stableHorse || HORSES[Math.floor(Math.random() * 4)].id;
-          if (p.lire >= 1) executePlaceBet(state.activePlayerIndex, hid, 1);
-          else advanceTurnAfterPlayerAction();
-        } else {
-          const hid = HORSES[Math.floor(Math.random() * 4)].id;
-          if (p.lire >= 1) executePlaceBet(state.activePlayerIndex, hid, 1);
-          else advanceTurnAfterPlayerAction();
+      if (state.phase !== 'prep' && state.phase !== 'race') return;
+      const pIdx = state.activePlayerIndex;
+      const p = state.players[pIdx];
+      if (!p || !(p.isBot || p.offline)) return;
+      clearTimeout(botTimer); // un solo turno di bot alla volta
+      botTimer = setTimeout(() => {
+        botTimer = null;
+        if (!state || state.activePlayerIndex !== pIdx || state.players[pIdx] !== p) return;
+        if (state.phase !== 'prep' && state.phase !== 'race') return;
+        try {
+          botPlayTurn(pIdx);
+        } catch (err) {
+          // un errore in una mossa del bot non deve fermare la partita: il bot passa
+          console.error('Errore nel turno del bot:', err);
+          if (state.activePlayerIndex === pIdx) { try { advanceTurnAfterPlayerAction(); } catch (e) { /* niente */ } }
         }
         broadcastState();
         render();
         maybeRunBotTurn();
-      }, 650);
+      }, 700);
     }
+
+    const SPRONE = { soldatino: 'sprone_denari', king: 'sprone_coppe', dartagnan: 'sprone_spade', bernadette: 'sprone_bastoni' };
+
+    function botPlayTurn(pIdx) {
+      const p = state.players[pIdx];
+      const play = (id, target = null) => { const i = p.hand.indexOf(id); if (i < 0) return false; executePlayHandCard(pIdx, i, target); return true; };
+      const byPos = HORSES.map(h => h.id).sort((a, b) => state.horses[b] - state.horses[a]);
+
+      if (state.phase === 'prep') {
+        // 1) carte che danno lire
+        for (const id of ['spiccioli', 'avv_demarchis', 'er_pomata']) { let guard = 8; while (guard-- > 0 && play(id)); }
+        if (p.lire < 3) play('prestito');
+        // 2) scuderia: si sceglie al primo giro e poi si resta fedeli
+        const hid = p.stableHorse || HORSES[Math.floor(Math.random() * HORSES.length)].id;
+        // 3) un acquisto al mercato, tenendo almeno 1 lira per la scommessa
+        if (!p.boughtThisTurn) {
+          const wish = [SPRONE[hid], 'mandrakata', 'avv_demarchis', 'manzotin', 'er_pomata', 'pronostico'];
+          for (const w of wish) {
+            const i = state.market.indexOf(w);
+            if (i < 0) continue;
+            const cost = Math.max(0, CARD_DEFS[w].cost - (p.marketDiscount || 0));
+            if (p.lire - cost >= 1) { executeBuyMarketCard(pIdx, i); break; }
+          }
+        }
+        // 4) scommessa sulla scuderia (chiude il turno)
+        if (p.lire >= 1) executePlaceBet(pIdx, hid, p.lire >= 4 ? 2 : 1);
+        else advanceTurnAfterPlayerAction();
+      } else {
+        { let guard = 8; while (guard-- > 0 && play('spiccioli')); }
+        // si punta sulla propria scuderia se è ancora in corsa, altrimenti sul cavallo in testa
+        const mine = p.stableHorse;
+        const hid = mine && state.horses[mine] >= state.horses[byPos[0]] - 2 ? mine : byPos[0];
+        const rival = byPos.find(id => id !== hid);
+        // una carta RACE: spingere il proprio cavallo o frenare il primo avversario
+        if (!p.raceCardPlayedThisTurn) {
+          const ahead = state.horses[rival] >= state.horses[hid];
+          if (mine && hid === mine && p.raceBets[mine] < Object.values(p.raceBets).reduce((s, v) => s + v, 0) && play('mandrakata')) { /* fatto */ }
+          else if (play(SPRONE[hid])) { /* fatto */ }
+          else if (play('incitamento', hid)) { /* fatto */ }
+          else if (ahead && play('manzotin', rival)) { /* fatto */ }
+          else if (ahead) play('passo_falso', rival);
+        }
+        if (p.lire >= 1) executePlaceBet(pIdx, hid, p.lire >= 5 ? 2 : 1);
+        else advanceTurnAfterPlayerAction();
+      }
+    }
+
+    // quando l'host torna sulla pagina (dopo WhatsApp, schermo bloccato...) si riparte
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      if (net.isOnline) {
+        const peer = net.peer;
+        if (peer && !peer.destroyed && peer.disconnected) { try { peer.reconnect(); } catch (e) { /* riprova più tardi */ } }
+        if (!net.isHost && !net.kicked && (!net.hostConn || !net.hostConn.open)) { net.tries = 0; connectToHost(); }
+      }
+      maybeRunBotTurn();
+    });
 
     // =========================================================================
     // RENDERING
@@ -1178,9 +1491,11 @@
         const meIdx = getMyIndex();
         const me = state.players[meIdx] || state.players[0];
         if (!me) return;
-        const isMyTurn = state.activePlayerIndex === meIdx;
+        const isMyTurn = myTurn();
         const isPrep = state.phase === 'prep';
-      document.getElementById('badge-phase').textContent = isPrep ? `PREPARAZIONE ${state.prepRound}/${MAX_PREP_ROUNDS}` : 'FASE DI GARA';
+      document.getElementById('badge-track').textContent = `${state.trackName} • Gara ${state.currentRace}/${state.totalRaces}`;
+      document.getElementById('badge-phase').textContent = isPrep ? `PREPARAZIONE ${state.prepRound}/${MAX_PREP_ROUNDS}`
+        : state.phase === 'race' ? 'FASE DI GARA' : state.phase === 'raceEnd' ? 'GARA FINITA' : 'TORNEO FINITO';
       document.getElementById('badge-online').classList.toggle('hidden', !net.isOnline);
       if (net.isOnline) document.getElementById('badge-online').textContent = `ONLINE • ${net.roomCode}`;
       document.getElementById('race-deck-count').textContent = state.raceDeck.length;
@@ -1192,9 +1507,11 @@
       document.getElementById('btn-bell').disabled = !isMyTurn || !isPrep || state.prepRound < 2 || state.bellRungBy !== null || me.lire < BELL_COST;
       document.getElementById('btn-place-bet').disabled = !isMyTurn || me.lire < 1;
       document.getElementById('btn-end-turn').disabled = !isMyTurn;
-      document.getElementById('turn-info').textContent = isMyTurn
-        ? 'È il TUO turno!'
-        : `Turno di: ${state.players[state.activePlayerIndex].name}`;
+      const activeP = state.players[state.activePlayerIndex];
+      document.getElementById('turn-info').textContent = state.phase === 'raceEnd' ? 'Gara finita: si aspetta la prossima'
+        : state.phase === 'over' ? 'Torneo finito'
+        : isMyTurn ? 'È il TUO turno!'
+        : `Turno di: ${activeP.name}${activeP.offline ? ' (disconnesso, gioca un bot)' : ''}`;
 
       // Pila carte RACE
       const stackEl = document.getElementById('race-stack-banner');
@@ -1311,7 +1628,7 @@
     });
 
     document.getElementById('btn-start-local').addEventListener('click', () => {
-      net.isOnline = false;
+      resetNet();
       const name = document.getElementById('player-name-input').value.trim() || 'Mandrake';
       initGame(name, selectedTrackKey, selectedPlayerCount);
     });
@@ -1319,24 +1636,45 @@
     document.getElementById('btn-create-room').addEventListener('click', createOnlineRoom);
     document.getElementById('btn-join-room').addEventListener('click', joinOnlineRoom);
     document.getElementById('btn-copy-room').addEventListener('click', () => {
-      const el = document.createElement('textarea');
-      el.value = net.roomCode;
-      document.body.appendChild(el);
-      el.select();
-      document.execCommand('copy');
-      document.body.removeChild(el);
-      setRoomStatus(`Codice ${net.roomCode} copiato!`);
+      // invito con link diretto: chi lo apre trova il codice già scritto
+      const onWeb = /^https?:$/.test(location.protocol) && !/^(localhost|127\.)/.test(location.hostname);
+      const text = onWeb
+        ? `Entra nella mia stanza di Febbre da Cavallo: ${location.origin}${location.pathname}?stanza=${net.roomCode} (codice ${net.roomCode})`
+        : net.roomCode;
+      const done = () => setRoomStatus(onWeb ? 'Invito copiato! Incollalo su WhatsApp. Poi torna qui: la stanza resta aperta solo con questa pagina aperta.' : `Codice ${net.roomCode} copiato!`);
+      const fallback = () => {
+        const el = document.createElement('textarea');
+        el.value = text;
+        document.body.appendChild(el);
+        el.select();
+        try { document.execCommand('copy'); } catch (e) { /* niente */ }
+        document.body.removeChild(el);
+        done();
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+      else fallback();
     });
     document.getElementById('btn-start-online').addEventListener('click', () => {
+      if (!net.isHost || !net.roomOpened) return;
+      // i posti sono quelli della sala d'attesa: host = 0, poi gli amici nell'ordine in cui sono entrati
       const names = net.lobbyPlayers.map(p => p.name);
-      initGame(names[0], selectedTrackKey, selectedPlayerCount, names);
+      initGame(names[0], selectedTrackKey, Math.max(selectedPlayerCount, names.length), names);
     });
+
+    // link d'invito: ?stanza=CODICE compila già il codice
+    (function () {
+      const code = new URLSearchParams(location.search).get('stanza');
+      if (!code) return;
+      document.getElementById('room-code-input').value = code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      setRoomStatus(`Sei stato invitato nella stanza ${code.toUpperCase()}: scrivi il tuo nome e premi Entra.`);
+      document.getElementById('player-name-input').select();
+    })();
 
     document.getElementById('btn-place-bet').addEventListener('click', placeBet);
     document.getElementById('btn-bell').addEventListener('click', ringBell);
     document.getElementById('btn-end-turn').addEventListener('click', () => {
       const meIdx = getMyIndex();
-      if (state.activePlayerIndex !== meIdx) return;
+      if (!myTurn()) return;
       if (net.isOnline && !net.isHost) sendActionToHost({ kind: 'endTurn', playerIndex: meIdx, discardIdxs: [] });
       else { executeEndTurn(meIdx, []); broadcastState(); render(); maybeRunBotTurn(); }
     });
