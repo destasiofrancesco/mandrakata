@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Febbre da Cavallo - La Mandrakata</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background: radial-gradient(circle at top, #134e3a 0%, #07261c 55%, #041510 100%);
+      color: #f8fafc;
+    }
+    .felt-panel {
+      background: rgba(6, 36, 26, 0.88);
+      border: 1px solid rgba(251, 191, 36, 0.25);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(8px);
+    }
+    .card-ui {
+      transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+    }
+    .card-ui:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 16px rgba(0,0,0,0.4);
+    }
+    .finish-line {
+      background-image:
+        linear-gradient(45deg, #111 25%, transparent 25%),
+        linear-gradient(-45deg, #111 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #111 75%),
+        linear-gradient(-45deg, transparent 75%, #111 75%);
+      background-size: 12px 12px;
+      background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+      background-color: #f8fafc;
+    }
+  </style>
+</head>
+<body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col">
+
+  <!-- SCHERMATA INIZIALE -->
+  <div id="setup-screen" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-gradient-to-b from-emerald-950 via-[#07261c] to-black overflow-y-auto">
+    <div class="w-full max-w-2xl felt-panel rounded-3xl p-6 sm:p-8 border border-amber-400/40 my-auto">
+      <div class="text-center mb-5">
+        <div class="inline-block px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-extrabold tracking-widest uppercase mb-2">
+          Regolamento Ufficiale • Scuderie &amp; Online
+        </div>
+        <h1 class="text-3xl sm:text-4xl font-black text-amber-300 tracking-tight">Febbre da Cavallo</h1>
+        <p class="text-emerald-200 font-bold tracking-wide uppercase text-sm mt-1">La Mandrakata</p>
+      </div>
+
+      <!-- Nome giocatore -->
+      <div class="mb-4">
+        <label for="player-name-input" class="block text-xs font-extrabold uppercase tracking-wider text-amber-200 mb-1.5">Il tuo nome al tavolo</label>
+        <input id="player-name-input" type="text" value="Mandrake" maxlength="18"
+          class="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-amber-400/40 text-white font-bold focus:outline-none focus:ring-2 focus:ring-amber-400" />
+      </div>
+
+      <!-- Scelta Pista -->
+      <div class="mb-4">
+        <div class="text-xs font-extrabold uppercase tracking-wider text-amber-200 mb-2">Scegli la Pista (Durata Torneo)</div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <button type="button" data-track="agnano" class="track-btn p-3 rounded-2xl border-2 border-amber-400 bg-amber-400/20 text-left transition">
+            <div class="font-black text-amber-300 text-sm">Pista Corta</div>
+            <div class="text-white font-bold text-xs">Agnano</div>
+            <div class="text-[11px] text-emerald-200 mt-0.5">1 Gara</div>
+          </button>
+          <button type="button" data-track="capannelle" class="track-btn p-3 rounded-2xl border border-emerald-500/40 bg-black/30 hover:bg-emerald-900/40 text-left transition">
+            <div class="font-black text-emerald-200 text-sm">Pista Media</div>
+            <div class="text-white font-bold text-xs">Capannelle</div>
+            <div class="text-[11px] text-emerald-300 mt-0.5">2 Gare</div>
+          </button>
+          <button type="button" data-track="tordivalle" class="track-btn p-3 rounded-2xl border border-emerald-500/40 bg-black/30 hover:bg-emerald-900/40 text-left transition">
+            <div class="font-black text-emerald-200 text-sm">Pista Lunga</div>
+            <div class="text-white font-bold text-xs">Tor di Valle</div>
+            <div class="text-[11px] text-emerald-300 mt-0.5">4 Gare</div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Numero di Giocatori -->
+      <div class="mb-5">
+        <div class="text-xs font-extrabold uppercase tracking-wider text-amber-200 mb-2">Numero di Giocatori</div>
+        <div class="grid grid-cols-3 gap-2.5">
+          <button type="button" data-count="3" class="player-count-btn p-2.5 rounded-2xl border border-emerald-500/40 bg-black/30 hover:bg-emerald-900/40 text-center transition">
+            <div class="font-black text-emerald-200 text-sm">3 Giocatori</div>
+            <div class="text-[10px] text-emerald-300">Max 3 al tavolo</div>
+          </button>
+          <button type="button" data-count="4" class="player-count-btn p-2.5 rounded-2xl border-2 border-amber-400 bg-amber-400/20 text-center transition">
+            <div class="font-black text-amber-300 text-sm">4 Giocatori</div>
+            <div class="text-[10px] text-emerald-200">Max 4 al tavolo</div>
+          </button>
+          <button type="button" data-count="5" class="player-count-btn p-2.5 rounded-2xl border border-emerald-500/40 bg-black/30 hover:bg-emerald-900/40 text-center transition">
+            <div class="font-black text-emerald-200 text-sm">5 Giocatori</div>
+            <div class="text-[10px] text-emerald-300">Max 5 al tavolo</div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Avvio Locale -->
+      <button id="btn-start-local" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 text-emerald-950 font-black text-base shadow-lg transition mb-4">
+        Gioca in Locale contro 3 Bot
+      </button>
+
+      <!-- Stanze Online (PeerJS per GitHub Pages) -->
+      <div class="p-3.5 rounded-2xl bg-black/40 border border-purple-400/40">
+        <div class="flex items-center justify-between mb-2">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-purple-300">Multiplayer Online (GitHub Pages / Link)</div>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-200 font-bold">PeerJS Gratis</span>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <button id="btn-create-room" class="flex-1 py-2.5 px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold transition">
+            Crea Stanza Online
+          </button>
+          <input id="room-code-input" type="text" placeholder="Codice stanza (es. A7K2)" maxlength="6"
+            class="flex-1 px-3 py-2.5 rounded-xl bg-black/60 border border-purple-400/40 text-white text-xs font-bold uppercase focus:outline-none focus:ring-1 focus:ring-purple-400" />
+          <button id="btn-join-room" class="py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition">
+            Entra
+          </button>
+        </div>
+        <div id="room-lobby" class="hidden mt-3 p-3 rounded-xl bg-purple-950/60 border border-purple-400/30 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="text-xs font-bold text-purple-100">Codice Stanza: <span id="lobby-room-code" class="text-amber-300 font-black tracking-widest text-sm">----</span></div>
+            <button id="btn-copy-room" type="button" class="px-2.5 py-1 rounded-lg bg-amber-400 text-emerald-950 text-[10px] font-black">Copia Codice</button>
+          </div>
+          <div id="lobby-players" class="text-[11px] text-emerald-100"></div>
+          <button id="btn-start-online" class="hidden w-full py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-emerald-950 text-xs font-black">
+            Avvia Partita Online (i posti vuoti diventano Bot)
+          </button>
+        </div>
+        <div id="room-status" class="text-[11px] text-emerald-200/90 mt-1.5 hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HEADER GIOCO -->
+  <header class="px-3 py-2 border-b border-amber-400/25 bg-black/40 flex flex-wrap items-center justify-between gap-2 shrink-0">
+    <div class="flex items-center gap-2 flex-wrap">
+      <span class="font-black text-amber-300 text-sm sm:text-base">Febbre da Cavallo</span>
+      <span id="badge-track" class="px-2 py-0.5 rounded-full bg-emerald-800/80 border border-emerald-500/40 text-[10px] font-bold text-emerald-100">Agnano • Gara 1/1</span>
+      <span id="badge-phase" class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/50 text-[10px] font-extrabold text-amber-300">PREPARAZIONE</span>
+      <span id="badge-online" class="hidden px-2 py-0.5 rounded-full bg-purple-600/40 border border-purple-400/60 text-[10px] font-extrabold text-purple-100">ONLINE</span>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <button id="btn-deck-info" class="px-2.5 py-1 rounded-lg bg-emerald-800 hover:bg-emerald-700 border border-emerald-500/40 text-[11px] font-bold text-white">
+        Mazzo Napoletano (<span id="race-deck-count">31</span>)
+      </button>
+      <button id="btn-rules-quick" class="px-2.5 py-1 rounded-lg bg-black/50 hover:bg-black/70 border border-amber-400/40 text-[11px] font-bold text-amber-200">
+        Scuderie
+      </button>
+      <button id="btn-new-game" class="px-2.5 py-1 rounded-lg bg-red-900/70 hover:bg-red-800 border border-red-500/40 text-[11px] font-bold text-red-100">
+        Esci
+      </button>
+    </div>
+  </header>
+
+  <!-- TAVOLO PRINCIPALE -->
+  <main class="flex-1 min-h-0 p-2 grid grid-cols-1 lg:grid-cols-12 gap-2 overflow-y-auto lg:overflow-hidden">
+
+    <!-- COLONNA SINISTRA: CLASSIFICA + CRONACA -->
+    <aside class="lg:col-span-3 flex flex-col gap-2 min-h-0">
+      <section class="felt-panel rounded-2xl p-2.5 shrink-0">
+        <h2 class="text-xs font-black uppercase tracking-wider text-amber-300 mb-1.5">Classifica &amp; Scuderie</h2>
+        <div id="scoreboard" class="space-y-1.5 text-xs"></div>
+      </section>
+      <section class="felt-panel rounded-2xl p-2.5 flex-1 min-h-[120px] flex flex-col">
+        <h2 class="text-xs font-black uppercase tracking-wider text-amber-300 mb-1.5">Cronaca di Gara</h2>
+        <div id="game-log" class="flex-1 overflow-y-auto space-y-1 text-[11px] text-emerald-100 pr-1"></div>
+      </section>
+    </aside>
+
+    <!-- COLONNA CENTRALE: PISTA + AZIONI + MANO -->
+    <div class="lg:col-span-6 flex flex-col gap-2 min-h-0">
+
+      <!-- PISTA -->
+      <section class="felt-panel rounded-2xl p-2.5 shrink-0">
+        <div class="flex items-center justify-between mb-1.5">
+          <h2 class="text-xs font-black uppercase tracking-wider text-amber-300">Pista (0 → 10)</h2>
+          <div class="text-[10px] text-emerald-200">
+            Ultima Napoletana: <b id="last-card-label" class="text-amber-300">—</b>
+          </div>
+        </div>
+        <div id="race-track" class="space-y-1.5"></div>
+      </section>
+
+      <!-- SPORTELLO SCOMMESSE & AZIONI -->
+      <section class="felt-panel rounded-2xl p-2.5 shrink-0">
+        <div class="flex flex-wrap items-center justify-between gap-1.5 mb-2">
+          <div class="text-xs font-black uppercase tracking-wider text-amber-300" id="action-panel-title">Sportello Scommesse</div>
+          <div id="turn-info" class="text-[11px] font-bold text-emerald-200"></div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 mb-1.5">
+          <select id="bet-horse-select" class="px-2 py-1.5 rounded-lg bg-black/50 border border-amber-400/40 text-xs font-bold text-white">
+            <option value="soldatino">Soldatino (Denari)</option>
+            <option value="king">King (Coppe)</option>
+            <option value="dartagnan">D'Artagnan (Spade)</option>
+            <option value="bernadette">Bernadette (Bastoni)</option>
+          </select>
+          <input id="bet-amount-input" type="number" min="1" value="1"
+            class="w-16 px-2 py-1.5 rounded-lg bg-black/50 border border-amber-400/40 text-xs font-bold text-white text-center" />
+          <button id="btn-place-bet" class="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-emerald-950 text-xs font-black transition disabled:opacity-40">
+            Scommetti (Chiude Turno)
+          </button>
+          <button id="btn-bell" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-black transition disabled:opacity-40">
+            Campanello (2L)
+          </button>
+          <button id="btn-end-turn" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black transition disabled:opacity-40">
+            Passa / Fine Turno
+          </button>
+        </div>
+
+        <div id="race-stack-banner" class="hidden mt-1 px-2.5 py-1.5 rounded-xl bg-amber-950/60 border border-amber-400/40 text-[11px] text-amber-200"></div>
+      </section>
+
+      <!-- LA TUA MANO -->
+      <section class="felt-panel rounded-2xl p-2.5 flex-1 min-h-0 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
+          <h2 class="text-xs font-black uppercase tracking-wider text-amber-300">La tua mano (<span id="hand-count">0</span>)</h2>
+          <div class="flex items-center gap-2 text-[10px] text-emerald-200">
+            <span>Mazzo: <b id="my-deck-count">0</b> • Scarti: <b id="my-discard-count">0</b> • Bruciate: <b id="my-burned-count">0</b></span>
+            <button id="btn-my-cards-info" type="button" class="px-2 py-0.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 border border-amber-400/40 text-amber-200 font-bold transition">
+              Vedi tutte
+            </button>
+          </div>
+        </div>
+        <!-- PROMEMORIA SEGRETO -->
+        <div id="secret-peek-banner" class="hidden mb-1.5 px-2.5 py-1.5 rounded-xl bg-purple-950/90 border border-purple-400/60 flex flex-wrap items-center gap-2 text-[11px]"></div>
+        <div id="player-hand" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 overflow-y-auto pr-1"></div>
+      </section>
+    </div>
+
+    <!-- COLONNA DESTRA: MERCATO CLANDESTINO -->
+    <aside class="lg:col-span-3 flex flex-col min-h-0">
+      <section class="felt-panel rounded-2xl p-2.5 flex-1 min-h-0 flex flex-col">
+        <div class="flex items-center justify-between mb-1.5">
+          <h2 class="text-xs font-black uppercase tracking-wider text-amber-300">Mercato Clandestino</h2>
+          <span class="text-[10px] text-emerald-200">Mazzo: <b id="market-deck-count">0</b> • <b id="my-discount-badge" class="text-sky-300">Sconto: 0L</b></span>
+        </div>
+        <div id="market-cards" class="space-y-1.5 overflow-y-auto pr-1"></div>
+      </section>
+    </aside>
+  </main>
+
+  <!-- MODALE UNIVERSALE -->
+  <div id="modal-overlay" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div class="w-full max-w-md felt-panel rounded-2xl p-5 border border-amber-400/50">
+      <h3 id="modal-title" class="text-lg font-black text-amber-300 mb-2"></h3>
+      <div id="modal-body" class="text-xs text-emerald-100 space-y-2 mb-4"></div>
+      <div id="modal-actions" class="flex flex-wrap justify-end gap-2"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // DATI E COSTANTI DEL REGOLAMENTO UFFICIALE
+    // =========================================================================
+    const HORSES = [
+      { id: 'soldatino', name: 'Soldatino', suit: 'Denari', color: '#f59e0b', prepText: '+2 Lire', raceBase: '+1 Lira', raceLoyalty: '+2 Lire (Tot +3L)' },
+      { id: 'king', name: 'King', suit: 'Coppe', color: '#ef4444', prepText: '+1 PV', raceBase: '+1 PV', raceLoyalty: '+1 PV (Tot +2PV)' },
+      { id: 'dartagnan', name: "D'Artagnan", suit: 'Spade', color: '#38bdf8', prepText: 'Sconto +1L (max 2L) o brucia 1 carta', raceBase: '1 carta gratis dal mazzo mercato', raceLoyalty: 'Brucia 1 carta dalla mano' },
+      { id: 'bernadette', name: 'Bernadette', suit: 'Bastoni', color: '#4ade80', prepText: 'Sbircia 3 Napoletane, metti 1 in fondo', raceBase: 'Sbircia prossima Napoletana', raceLoyalty: 'Sbircia e riordina 3 Napoletane' }
+    ];
+
+    const TRACKS = {
+      agnano: { name: 'Agnano', races: 1 },
+      capannelle: { name: 'Capannelle', races: 2 },
+      tordivalle: { name: 'Tor di Valle', races: 4 }
+    };
+
+    const BELL_COST = 2;
+    const MAX_PREP_ROUNDS = 4;
+
+    const CARD_DEFS = {
+      spiccioli: { id: 'spiccioli', name: 'Spiccioli', cat: 'both', cost: 0, desc: '+1 Lira.' },
+      incitamento: { id: 'incitamento', name: 'Incitamento', cat: 'race', cost: 0, desc: '+1 movimento a un cavallo a scelta.' },
+      passo_falso: { id: 'passo_falso', name: 'Passo Falso', cat: 'race', cost: 0, desc: '-1 movimento a un cavallo a scelta.' },
+      soffiata: { id: 'soffiata', name: 'Soffiata', cat: 'both', cost: 0, desc: 'Guarda segretamente la prossima carta napoletana.' },
+      pronostico: { id: 'pronostico', name: 'Pronostico', cat: 'both', cost: 2, desc: 'Guarda le prossime 3 carte napoletane e le rimescola.' },
+      prestito: { id: 'prestito', name: 'Prestito Usuraio', cat: 'prep', cost: 2, desc: '+2 Lire e -1 PV.' },
+      er_pomata: { id: 'er_pomata', name: 'Er Pomata', cat: 'prep', cost: 3, desc: '+3 Lire e brucia 1 carta dalla mano.' },
+      manzotin: { id: 'manzotin', name: 'Manzotin', cat: 'race', cost: 3, desc: '-2 movimenti a un cavallo a scelta.' },
+      avv_demarchis: { id: 'avv_demarchis', name: 'Avv. De Marchis', cat: 'prep', cost: 4, desc: '+2 Lire e pesca 1 carta.' },
+      sprone_denari: { id: 'sprone_denari', name: 'Sprone Denari', cat: 'race', cost: 4, desc: 'Soldatino +2.' },
+      sprone_coppe: { id: 'sprone_coppe', name: 'Sprone Coppe', cat: 'race', cost: 4, desc: 'King +2.' },
+      sprone_spade: { id: 'sprone_spade', name: 'Sprone Spade', cat: 'race', cost: 4, desc: "D'Artagnan +2." },
+      sprone_bastoni: { id: 'sprone_bastoni', name: 'Sprone Bastoni', cat: 'race', cost: 4, desc: 'Bernadette +2.' },
+      mandrakata: { id: 'mandrakata', name: 'La Mandrakata', cat: 'race', cost: 7, desc: 'Sposta le scommesse di gara sulla tua scuderia (+1), altri 3 (-1). Bruciata.' }
+    };
+
+    const NAP_VALUES = ['A', '2', '3', '4', '5', '6', '7', 'F', 'C', 'R'];
+    const NAP_VALUE_BONUSES = { A: 5, R: 3, C: 2, F: 1 };
+
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function getHorseMeta(id) {
+      return HORSES.find(h => h.id === id) || HORSES[0];
+    }
+
+    function getSuitSVG(horseId, size = 16) {
+      const m = getHorseMeta(horseId);
+      if (horseId === 'soldatino') {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${m.color}" class="inline-block shrink-0"><circle cx="12" cy="12" r="10" stroke="#78350f" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="#fef3c7"/></svg>`;
+      }
+      if (horseId === 'king') {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${m.color}" class="inline-block shrink-0"><path d="M5 4h14v4a7 7 0 01-6 6.9V19h4v2H7v-2h4v-4.1A7 7 0 015 8V4z"/></svg>`;
+      }
+      if (horseId === 'dartagnan') {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${m.color}" class="inline-block shrink-0"><path d="M19 3l2 2-9 9 2 2-1.5 1.5L9 14l-4 4-2-2 4-4-3.5-3.5L5 7l2 2 9-9 3 3z"/></svg>`;
+      }
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${m.color}" class="inline-block shrink-0"><rect x="10" y="3" width="4" height="18" rx="2"/><circle cx="12" cy="6" r="3" fill="#bbf7d0"/></svg>`;
+    }
+
+    function buildStarterDeck() {
+      return shuffle(['spiccioli','spiccioli','spiccioli','spiccioli','spiccioli','spiccioli','incitamento','passo_falso','soffiata','soffiata']);
+    }
+
+    function buildMarketDeck() {
+      return shuffle([
+        'pronostico','pronostico','pronostico',
+        'prestito','prestito','prestito',
+        'er_pomata','er_pomata',
+        'manzotin','manzotin','manzotin',
+        'avv_demarchis','avv_demarchis',
+        'sprone_denari','sprone_denari','sprone_coppe','sprone_coppe','sprone_spade','sprone_spade','sprone_bastoni','sprone_bastoni',
+        'mandrakata'
+      ]);
+    }
+
+    function buildRaceDeckAndTraps() {
+      const full = [];
+      for (const h of HORSES) {
+        for (const v of NAP_VALUES) {
+          full.push({ horse: h.id, value: v });
+        }
+      }
+      const shuffled = shuffle(full);
+      const traps = shuffled.slice(0, 9).map((c, idx) => ({ level: idx + 1, horse: c.horse, value: c.value, revealed: false }));
+      const raceDeck = shuffled.slice(9);
+      return { traps, raceDeck };
+    }
+
+    // =========================================================================
+    // RETE ONLINE (PeerJS — perfetto per GitHub Pages)
+    // =========================================================================
+    let net = {
+      isOnline: false,
+      isHost: false,
+      roomCode: '',
+      myPlayerIndex: 0,
+      peer: null,
+      conns: [],
+      hostConn: null,
+      lobbyPlayers: []
+    };
+
+    function broadcastState() {
+      if (!net.isOnline || !net.isHost) return;
+      const payload = JSON.stringify({ type: 'state', state });
+      net.conns.forEach(c => { if (c.open) c.send(payload); });
+    }
+
+    function sendActionToHost(actionObj) {
+      if (net.isOnline && !net.isHost && net.hostConn && net.hostConn.open) {
+        net.hostConn.send(JSON.stringify({ type: 'action', action: actionObj }));
+      }
+    }
+
+    function getMyIndex() {
+      return net.isOnline ? net.myPlayerIndex : 0;
+    }
+
+    function setRoomStatus(msg) {
+      const el = document.getElementById('room-status');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    function renderLobby() {
+      document.getElementById('room-lobby').classList.remove('hidden');
+      document.getElementById('lobby-room-code').textContent = net.roomCode;
+      document.getElementById('lobby-players').innerHTML =
+        `<b>Giocatori connessi (${net.lobbyPlayers.length}/${selectedPlayerCount}):</b> ` +
+        net.lobbyPlayers.map((p, i) => `${i === 0 ? '👑 ' : ''}${p.name}`).join(', ');
+      document.getElementById('btn-start-online').classList.toggle('hidden', !net.isHost);
+    }
+
+    function createOnlineRoom() {
+      const myName = document.getElementById('player-name-input').value.trim() || 'Mandrake';
+      const code = Math.random().toString(36).substring(2, 6).toUpperCase();
+      net.isOnline = true;
+      net.isHost = true;
+      net.roomCode = code;
+      net.myPlayerIndex = 0;
+      net.conns = [];
+      net.lobbyPlayers = [{ name: myName, isHost: true }];
+
+      setRoomStatus('Connessione al server PeerJS...');
+      try {
+        net.peer = new Peer('fdc-mandrakata-' + code);
+        net.peer.on('open', () => {
+          setRoomStatus('Stanza pronta! Manda il link e il codice al tuo amico.');
+          renderLobby();
+        });
+        net.peer.on('connection', conn => {
+          conn.on('open', () => {
+            net.conns.push(conn);
+          });
+          conn.on('data', raw => {
+            const msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            if (msg.type === 'join') {
+              const pIdx = net.lobbyPlayers.length;
+              if (pIdx >= selectedPlayerCount) return;
+              net.lobbyPlayers.push({ name: msg.name || `Giocatore ${pIdx + 1}`, isHost: false });
+              conn.send(JSON.stringify({ type: 'welcome', playerIndex: pIdx, lobbyPlayers: net.lobbyPlayers }));
+              net.conns.forEach(c => { if (c.open) c.send(JSON.stringify({ type: 'lobby', lobbyPlayers: net.lobbyPlayers })); });
+              renderLobby();
+            } else if (msg.type === 'action' && state) {
+              handleRemoteAction(msg.action);
+            }
+          });
+        });
+        net.peer.on('error', err => setRoomStatus('Errore stanza: ' + err.message));
+      } catch (e) {
+        setRoomStatus('PeerJS non disponibile: ' + e.message);
+      }
+    }
+
+    function joinOnlineRoom() {
+      const myName = document.getElementById('player-name-input').value.trim() || 'Felice';
+      const code = document.getElementById('room-code-input').value.trim().toUpperCase();
+      if (!code) { setRoomStatus('Inserisci un codice stanza valido.'); return; }
+      net.isOnline = true;
+      net.isHost = false;
+      net.roomCode = code;
+
+      setRoomStatus(`Ingresso nella stanza ${code}...`);
+      try {
+        net.peer = new Peer();
+        net.peer.on('open', () => {
+          const conn = net.peer.connect('fdc-mandrakata-' + code);
+          net.hostConn = conn;
+          conn.on('open', () => {
+            conn.send(JSON.stringify({ type: 'join', name: myName }));
+          });
+          conn.on('data', raw => {
+            const msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            if (msg.type === 'welcome') {
+              net.myPlayerIndex = msg.playerIndex;
+              net.lobbyPlayers = msg.lobbyPlayers;
+              setRoomStatus(`Entrato nella stanza ${code}! Attendi che l'host avvii.`);
+              renderLobby();
+            } else if (msg.type === 'lobby') {
+              net.lobbyPlayers = msg.lobbyPlayers;
+              renderLobby();
+            } else if (msg.type === 'state') {
+              state = msg.state;
+              document.getElementById('setup-screen').classList.add('hidden');
+              render();
+            }
+          });
+        });
+        net.peer.on('error', err => setRoomStatus('Errore connessione: ' + err.message));
+      } catch (e) {
+        setRoomStatus('PeerJS non disponibile: ' + e.message);
+      }
+    }
+
+    function handleRemoteAction(action) {
+      if (!state || !action) return;
+      const pIdx = action.playerIndex;
+      if (pIdx !== state.activePlayerIndex) return;
+      if (action.kind === 'playCard') executePlayHandCard(pIdx, action.handIdx, action.targetHorse);
+      else if (action.kind === 'buyMarket') executeBuyMarketCard(pIdx, action.marketIdx);
+      else if (action.kind === 'placeBet') executePlaceBet(pIdx, action.horseId, action.amount);
+      else if (action.kind === 'ringBell') executeRingBell(pIdx);
+      else if (action.kind === 'endTurn') executeEndTurn(pIdx, action.discardIdxs || []);
+      broadcastState();
+      render();
+    }
+
+    // =========================================================================
+    // STATO DEL GIOCO
+    // =========================================================================
+    let selectedTrackKey = 'agnano';
+    let selectedPlayerCount = 4;
+    let state = null;
+    let myLocalPeeked = [];
+
+    function createPlayer(name, isBot) {
+      const deck = buildStarterDeck();
+      const p = {
+        name, isBot, lire: 4, pv: 0,
+        deck, discard: [], hand: [], burnedCards: [],
+        stableHorse: null,
+        marketDiscount: 0,
+        boughtThisTurn: false,
+        raceCardPlayedThisTurn: false,
+        prepBets: { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 },
+        raceBets: { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 },
+        currentTurnRaceBetHorse: null
+      };
+      drawToHandSize(p, 4);
+      return p;
+    }
+
+    function drawOneCard(p) {
+      if (p.deck.length === 0) {
+        if (p.discard.length === 0) return false;
+        p.deck = shuffle(p.discard);
+        p.discard = [];
+      }
+      p.hand.push(p.deck.pop());
+      return true;
+    }
+
+    function drawToHandSize(p, target = 4) {
+      while (p.hand.length < target) {
+        if (!drawOneCard(p)) break;
+      }
+    }
+
+    function initGame(playerName, trackKey, playerCount = 4, customNames = null) {
+      const trackInfo = TRACKS[trackKey] || TRACKS.agnano;
+      const botNames = ['Er Pomata', 'Felice', 'Manzotin', 'Avv. De Marchis'];
+      const players = [];
+      if (customNames && customNames.length > 0) {
+        customNames.forEach(n => players.push(createPlayer(n, false)));
+        while (players.length < playerCount) {
+          players.push(createPlayer(botNames[players.length - 1] || `Bot ${players.length}`, true));
+        }
+      } else {
+        players.push(createPlayer(playerName || 'Mandrake', false));
+        for (let i = 0; i < playerCount - 1; i++) {
+          players.push(createPlayer(botNames[i], true));
+        }
+      }
+
+      const { traps, raceDeck } = buildRaceDeckAndTraps();
+      const marketDeck = buildMarketDeck();
+      const market = marketDeck.splice(0, 5);
+
+      state = {
+        trackName: trackInfo.name,
+        totalRaces: trackInfo.races,
+        currentRace: 1,
+        phase: 'prep',
+        prepRound: 1,
+        bellRungBy: null,
+        bellRemaining: 0,
+        activePlayerIndex: 0,
+        raceStack: [],
+        horses: { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 },
+        horseTrail: { soldatino: {}, king: {}, dartagnan: {}, bernadette: {} },
+        traps, raceDeck, marketDeck, market, players,
+        lastCardLabel: '—',
+        logs: [`Benvenuti a ${trackInfo.name} (${trackInfo.races} ${trackInfo.races === 1 ? 'gara' : 'gare'}, ${players.length} giocatori)! Inizia la Fase di Preparazione.`]
+      };
+      myLocalPeeked = [];
+      document.getElementById('setup-screen').classList.add('hidden');
+      if (net.isOnline && net.isHost) broadcastState();
+      render();
+      maybeRunBotTurn();
+    }
+
+    function addLog(msg) {
+      state.logs.unshift(msg);
+      if (state.logs.length > 70) state.logs.pop();
+    }
+
+    function showModal(title, bodyHtml, buttons = [{ label: 'Chiudi' }]) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').innerHTML = bodyHtml;
+      const actionsEl = document.getElementById('modal-actions');
+      actionsEl.innerHTML = '';
+      buttons.forEach(b => {
+        const btn = document.createElement('button');
+        btn.textContent = b.label;
+        btn.className = b.className || 'px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-emerald-950 text-xs font-black';
+        btn.onclick = () => {
+          document.getElementById('modal-overlay').classList.add('hidden');
+          if (b.onClick) b.onClick();
+        };
+        actionsEl.appendChild(btn);
+      });
+      document.getElementById('modal-overlay').classList.remove('hidden');
+    }
+
+    function chooseHorseModal(title, onSelect) {
+      const btns = HORSES.map(h => ({
+        label: `${h.name} (${h.suit})`,
+        className: 'px-3 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-bold',
+        onClick: () => onSelect(h.id)
+      }));
+      showModal(title, 'Scegli un cavallo:', btns);
+    }
+
+    // =========================================================================
+    // MOVIMENTI, TRAPPOLE E BONUS SCUDERIE
+    // =========================================================================
+    function moveHorse(horseId, delta, label = null) {
+      if (!state.horseTrail[horseId]) state.horseTrail[horseId] = {};
+      const prev = state.horses[horseId];
+      state.horses[horseId] = Math.max(0, Math.min(10, prev + delta));
+      if (state.horses[horseId] > prev) {
+        for (let s = prev + 1; s <= state.horses[horseId]; s++) {
+          state.horseTrail[horseId][s] = label || '+';
+        }
+      } else if (state.horses[horseId] < prev) {
+        for (let s = state.horses[horseId] + 1; s <= prev; s++) {
+          delete state.horseTrail[horseId][s];
+        }
+      }
+    }
+
+    function checkTraps() {
+      const minPos = Math.min(...HORSES.map(h => state.horses[h.id]));
+      const active = state.traps.filter(t => !t.revealed && minPos > t.level).sort((a, b) => a.level - b.level);
+      active.forEach(t => {
+        t.revealed = true;
+        const m = getHorseMeta(t.horse);
+        addLog(`TRAPPOLA Livello ${t.level} (${t.value} ${m.suit}): ${m.name} arretra di 1 casella!`);
+        moveHorse(t.horse, -1);
+      });
+    }
+
+    function grantFreeMarketDeckCard(p) {
+      if (state.marketDeck.length === 0) return;
+      const cid = state.marketDeck.pop();
+      p.discard.push(cid);
+      addLog(`${p.name} ottiene GRATIS ${CARD_DEFS[cid].name} dal mazzo del mercato!`);
+    }
+
+    function applyPrepStablePower(p, horseId) {
+      if (horseId === 'soldatino') {
+        p.lire += 2;
+        addLog(`Potere Scuderia Soldatino: ${p.name} riceve +2 Lire.`);
+      } else if (horseId === 'king') {
+        p.pv += 1;
+        addLog(`Potere Scuderia King: ${p.name} riceve +1 PV.`);
+      } else if (horseId === 'dartagnan') {
+        if (p.isBot || (net.isOnline && p !== state.players[getMyIndex()])) {
+          if (p.marketDiscount < 2) { p.marketDiscount++; addLog(`Potere D'Artagnan: ${p.name} porta il suo sconto mercato a ${p.marketDiscount} L.`); }
+          else if (p.hand.length > 0) { const b = p.hand.pop(); p.burnedCards.push(b); addLog(`Potere D'Artagnan: ${p.name} brucia ${CARD_DEFS[b].name}.`); }
+        } else {
+          const btns = [];
+          if (p.marketDiscount < 2) {
+            btns.push({
+              label: `Sconto +1L (ora ${p.marketDiscount}L)`,
+              onClick: () => { p.marketDiscount = Math.min(2, p.marketDiscount + 1); addLog(`${p.name} porta il suo sconto mercato a ${p.marketDiscount} L.`); render(); }
+            });
+          }
+          btns.push({
+            label: 'Brucia 1 carta dalla mano',
+            className: 'px-3 py-2 rounded-xl bg-red-800 hover:bg-red-700 text-white text-xs font-bold',
+            onClick: () => openBurnCardModal(p)
+          });
+          showModal("Potere Scuderia D'Artagnan", 'Scegli un bonus di preparazione:', btns);
+        }
+      } else if (horseId === 'bernadette') {
+        if (!p.isBot && state.raceDeck.length >= 1) {
+          const top3 = state.raceDeck.slice(-3).reverse();
+          myLocalPeeked = top3.map(c => ({ ...c }));
+          const btns = top3.map((c, idx) => ({
+            label: `Metti in fondo: ${c.value} ${getHorseMeta(c.horse).suit}`,
+            className: 'px-3 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-bold',
+            onClick: () => {
+              const deckIdx = state.raceDeck.length - 1 - idx;
+              const removed = state.raceDeck.splice(deckIdx, 1)[0];
+              state.raceDeck.unshift(removed);
+              myLocalPeeked = state.raceDeck.slice(-2).reverse().map(x => ({ ...x }));
+              addLog(`${p.name} usa il Mazzo Truccato di Bernadette.`);
+              render();
+            }
+          }));
+          showModal('Bernadette — Il Mazzo Truccato', 'Guarda le prime 3 carte napoletane e scegline 1 da mettere in fondo:', btns);
+        } else {
+          addLog(`${p.name} usa il Mazzo Truccato di Bernadette.`);
+        }
+      }
+    }
+
+    function openBurnCardModal(p) {
+      if (p.hand.length === 0) return;
+      const btns = p.hand.map((c, i) => ({
+        label: CARD_DEFS[c].name,
+        className: 'px-2.5 py-1.5 rounded-lg bg-red-900 hover:bg-red-800 text-white text-xs font-bold',
+        onClick: () => {
+          const b = p.hand.splice(i, 1)[0];
+          p.burnedCards.push(b);
+          addLog(`${p.name} brucia ${CARD_DEFS[b].name}.`);
+          render();
+        }
+      }));
+      showModal('Elimina definitivamente 1 carta', 'Scegli una carta dalla tua mano da bruciare:', btns);
+    }
+
+    function applyRaceStableBonuses(drawnHorse) {
+      const m = getHorseMeta(drawnHorse);
+      state.players.forEach(p => {
+        if (p.currentTurnRaceBetHorse !== drawnHorse) return;
+        const isLoyalty = p.stableHorse === drawnHorse;
+        if (drawnHorse === 'soldatino') {
+          const g = isLoyalty ? 3 : 1;
+          p.lire += g;
+          addLog(`Bonus ${m.name}${isLoyalty ? ' + Fedeltà' : ''}: ${p.name} riceve +${g} L.`);
+        } else if (drawnHorse === 'king') {
+          const g = isLoyalty ? 2 : 1;
+          p.pv += g;
+          addLog(`Bonus ${m.name}${isLoyalty ? ' + Fedeltà' : ''}: ${p.name} riceve +${g} PV.`);
+        } else if (drawnHorse === 'dartagnan') {
+          grantFreeMarketDeckCard(p);
+          if (isLoyalty && p.hand.length > 0 && p.isBot) {
+            const b = p.hand.pop();
+            p.burnedCards.push(b);
+            addLog(`Fedeltà D'Artagnan: ${p.name} brucia ${CARD_DEFS[b].name}.`);
+          } else if (isLoyalty && !p.isBot && p === state.players[getMyIndex()] && p.hand.length > 0) {
+            openBurnCardModal(p);
+          }
+        } else if (drawnHorse === 'bernadette') {
+          if (!p.isBot && p === state.players[getMyIndex()]) {
+            const n = isLoyalty ? 3 : 1;
+            const cards = state.raceDeck.slice(-n).reverse();
+            myLocalPeeked = cards.map(c => ({ ...c }));
+            if (isLoyalty && cards.length === 3) {
+              const reversed = state.raceDeck.slice(-3);
+              state.raceDeck.splice(-3, 3, ...shuffle(reversed));
+            }
+          }
+          addLog(`Bonus Bernadette${isLoyalty ? ' + Fedeltà' : ''}: ${p.name} controlla le prossime carte napoletane.`);
+        }
+      });
+    }
+
+    // =========================================================================
+    // AZIONI DEL GIOCATORE
+    // =========================================================================
+    function executePlayHandCard(pIdx, handIdx, targetHorse = null) {
+      const p = state.players[pIdx];
+      const cid = p.hand[handIdx];
+      const def = CARD_DEFS[cid];
+      if (!def) return;
+      if (state.phase === 'prep' && def.cat === 'race') return;
+      if (state.phase === 'race' && def.cat === 'prep') return;
+      if (state.phase === 'race' && def.cat === 'race' && p.raceCardPlayedThisTurn) return;
+
+      p.hand.splice(handIdx, 1);
+      if (cid === 'mandrakata') p.burnedCards.push(cid);
+      else p.discard.push(cid);
+
+      if (def.cat === 'race' && state.phase === 'race') {
+        p.raceCardPlayedThisTurn = true;
+        state.raceStack.push({ playerIndex: pIdx, cardId: cid, targetHorse });
+        addLog(`${p.name} mette in pila la carta RACE: ${def.name}.`);
+        return;
+      }
+
+      if (cid === 'spiccioli') { p.lire += 1; addLog(`${p.name} gioca Spiccioli (+1 L).`); }
+      else if (cid === 'prestito') { p.lire += 2; p.pv = Math.max(0, p.pv - 1); addLog(`${p.name} gioca Prestito Usuraio (+2 L, -1 PV).`); }
+      else if (cid === 'avv_demarchis') { p.lire += 2; drawOneCard(p); addLog(`${p.name} gioca Avv. De Marchis (+2 L, pesca 1).`); }
+      else if (cid === 'er_pomata') {
+        p.lire += 3;
+        addLog(`${p.name} gioca Er Pomata (+3 L).`);
+        if (!p.isBot && pIdx === getMyIndex() && p.hand.length > 0) openBurnCardModal(p);
+      } else if (cid === 'soffiata') {
+        if (!p.isBot && pIdx === getMyIndex() && state.raceDeck.length > 0) {
+          const next = state.raceDeck[state.raceDeck.length - 1];
+          myLocalPeeked = [{ ...next }];
+          showModal('Soffiata — Prossima Carta', `<div class="p-3 rounded-xl bg-emerald-900/60 border border-amber-400/50 text-base font-black text-amber-300">${getSuitSVG(next.horse, 22)} ${next.value} di ${getHorseMeta(next.horse).suit} (${getHorseMeta(next.horse).name})</div>`);
+        }
+        addLog(`${p.name} gioca Soffiata.`);
+      } else if (cid === 'pronostico') {
+        if (state.raceDeck.length > 0) {
+          const n = Math.min(3, state.raceDeck.length);
+          const top = state.raceDeck.splice(-n, n);
+          if (!p.isBot && pIdx === getMyIndex()) {
+            const html = [...top].reverse().map(c => `<div class="p-2 rounded-lg bg-emerald-900/60">${getSuitSVG(c.horse, 14)} <b>${c.value} di ${getHorseMeta(c.horse).suit}</b></div>`).join('')
+              + `<div class="text-[11px] text-amber-200 mt-2">Le 3 carte sono state rimescolate tra loro!</div>`;
+            showModal('Pronostico — Prossime 3 (Rimescolate)', html);
+          }
+          state.raceDeck.push(...shuffle(top));
+          myLocalPeeked = [];
+        }
+        addLog(`${p.name} gioca Pronostico (guarda 3 e le rimescola).`);
+      }
+    }
+
+    function playHandCard(handIdx) {
+      const meIdx = getMyIndex();
+      if (state.activePlayerIndex !== meIdx) return;
+      const p = state.players[meIdx];
+      const cid = p.hand[handIdx];
+      const def = CARD_DEFS[cid];
+      if (!def) return;
+      if (state.phase === 'prep' && def.cat === 'race') return;
+      if (state.phase === 'race' && def.cat === 'prep') return;
+      if (state.phase === 'race' && def.cat === 'race' && p.raceCardPlayedThisTurn) {
+        showModal('Limite 1 carta RACE', 'Puoi giocare al massimo una carta RACE per turno.');
+        return;
+      }
+
+      const needsTarget = ['incitamento', 'passo_falso', 'manzotin'].includes(cid);
+      if (needsTarget) {
+        chooseHorseModal(def.name, hid => {
+          if (net.isOnline && !net.isHost) sendActionToHost({ kind: 'playCard', playerIndex: meIdx, handIdx, targetHorse: hid });
+          else { executePlayHandCard(meIdx, handIdx, hid); broadcastState(); render(); }
+        });
+      } else {
+        if (net.isOnline && !net.isHost) sendActionToHost({ kind: 'playCard', playerIndex: meIdx, handIdx, targetHorse: null });
+        else { executePlayHandCard(meIdx, handIdx, null); broadcastState(); render(); }
+      }
+    }
+
+    function executeBuyMarketCard(pIdx, marketIdx) {
+      if (state.phase !== 'prep') return;
+      const p = state.players[pIdx];
+      if (p.boughtThisTurn) return;
+      const cid = state.market[marketIdx];
+      const def = CARD_DEFS[cid];
+      if (!def) return;
+      const finalCost = Math.max(0, def.cost - (p.marketDiscount || 0));
+      if (p.lire < finalCost) return;
+      p.lire -= finalCost;
+      p.discard.push(cid);
+      p.boughtThisTurn = true;
+      state.market.splice(marketIdx, 1);
+      if (state.marketDeck.length > 0) state.market.push(state.marketDeck.pop());
+      addLog(`${p.name} compra ${def.name} (-${finalCost} L).`);
+    }
+
+    function buyMarketCard(marketIdx) {
+      const meIdx = getMyIndex();
+      if (state.activePlayerIndex !== meIdx || state.phase !== 'prep') return;
+      if (net.isOnline && !net.isHost) sendActionToHost({ kind: 'buyMarket', playerIndex: meIdx, marketIdx });
+      else { executeBuyMarketCard(meIdx, marketIdx); broadcastState(); render(); }
+    }
+
+    function executePlaceBet(pIdx, horseId, amount) {
+      const p = state.players[pIdx];
+      if (amount < 1 || p.lire < amount) return;
+      if (state.phase === 'prep') {
+        if (p.stableHorse && p.stableHorse !== horseId) return;
+        p.stableHorse = horseId;
+        p.lire -= amount;
+        p.prepBets[horseId] += amount;
+        addLog(`${p.name} scommette ${amount} L su ${getHorseMeta(horseId).name} (Scuderia: ${getHorseMeta(p.stableHorse).name}).`);
+        applyPrepStablePower(p, horseId);
+        advanceTurnAfterPlayerAction();
+      } else {
+        p.lire -= amount;
+        p.raceBets[horseId] += amount;
+        p.currentTurnRaceBetHorse = horseId;
+        addLog(`${p.name} scommette ${amount} L su ${getHorseMeta(horseId).name} (Gara).`);
+        advanceTurnAfterPlayerAction();
+      }
+    }
+
+    function placeBet() {
+      const meIdx = getMyIndex();
+      if (state.activePlayerIndex !== meIdx) return;
+      const hid = document.getElementById('bet-horse-select').value;
+      const amt = parseInt(document.getElementById('bet-amount-input').value, 10) || 1;
+      const p = state.players[meIdx];
+      if (amt < 1 || p.lire < amt) return;
+      if (state.phase === 'prep' && p.stableHorse && p.stableHorse !== hid) {
+        showModal('Scuderia già scelta', `In Preparazione puoi scommettere solo su <b>${getHorseMeta(p.stableHorse).name}</b>.`);
+        return;
+      }
+      if (net.isOnline && !net.isHost) sendActionToHost({ kind: 'placeBet', playerIndex: meIdx, horseId: hid, amount: amt });
+      else { executePlaceBet(meIdx, hid, amt); broadcastState(); render(); maybeRunBotTurn(); }
+    }
+
+    function executeRingBell(pIdx) {
+      if (state.phase !== 'prep' || state.prepRound < 2 || state.bellRungBy !== null) return;
+      const p = state.players[pIdx];
+      if (p.lire < BELL_COST) return;
+      p.lire -= BELL_COST;
+      state.bellRungBy = pIdx;
+      state.bellRemaining = state.players.length - 1;
+      addLog(`${p.name} suona il CAMPANELLO DELL'ULTIMO GIRO (-2 L)!`);
+    }
+
+    function ringBell() {
+      const meIdx = getMyIndex();
+      if (state.activePlayerIndex !== meIdx) return;
+      if (net.isOnline && !net.isHost) sendActionToHost({ kind: 'ringBell', playerIndex: meIdx });
+      else { executeRingBell(meIdx); broadcastState(); render(); }
+    }
+
+    function executeEndTurn(pIdx, discardIdxs = []) {
+      const p = state.players[pIdx];
+      if (discardIdxs.length > 0) {
+        [...discardIdxs].sort((a, b) => b - a).forEach(i => {
+          if (p.hand[i]) p.discard.push(p.hand.splice(i, 1)[0]);
+        });
+      }
+      advanceTurnAfterPlayerAction();
+    }
+
+    function advanceTurnAfterPlayerAction() {
+      const curr = state.players[state.activePlayerIndex];
+      curr.boughtThisTurn = false;
+      curr.raceCardPlayedThisTurn = false;
+      drawToHandSize(curr, 4);
+
+      if (state.phase === 'prep') {
+        if (state.bellRungBy !== null) {
+          if (state.bellRemaining <= 0) {
+            startRacePhase();
+            return;
+          }
+          state.bellRemaining--;
+        }
+        state.activePlayerIndex = (state.activePlayerIndex + 1) % state.players.length;
+        if (state.activePlayerIndex === 0) {
+          state.prepRound++;
+          if (state.prepRound > MAX_PREP_ROUNDS) {
+            startRacePhase();
+            return;
+          }
+          addLog(`--- Giro Preparatorio ${state.prepRound}/${MAX_PREP_ROUNDS} ---`);
+        }
+      } else {
+        state.activePlayerIndex = (state.activePlayerIndex + 1) % state.players.length;
+        if (state.activePlayerIndex === 0) {
+          resolveRaceRound();
+        }
+      }
+    }
+
+    function startRacePhase() {
+      state.phase = 'race';
+      state.activePlayerIndex = 0;
+      state.raceStack = [];
+      state.players.forEach(p => { p.currentTurnRaceBetHorse = null; drawToHandSize(p, 4); });
+      addLog('=== INIZIA LA FASE DI GARA! ===');
+      render();
+      maybeRunBotTurn();
+    }
+
+    function resolveRaceRound() {
+      addLog('--- RISOLUZIONE TURNO DI GARA ---');
+      // 1 & 2. Risoluzione pila carte RACE (LIFO: dall'ultima alla prima)
+      while (state.raceStack.length > 0) {
+        const item = state.raceStack.pop();
+        const p = state.players[item.playerIndex];
+        const cid = item.cardId;
+        if (cid === 'incitamento') { moveHorse(item.targetHorse, 1, 'INC'); addLog(`LIFO: ${p.name} risolve Incitamento (${getHorseMeta(item.targetHorse).name} +1).`); }
+        else if (cid === 'passo_falso') { moveHorse(item.targetHorse, -1); addLog(`LIFO: ${p.name} risolve Passo Falso (${getHorseMeta(item.targetHorse).name} -1).`); }
+        else if (cid === 'manzotin') { moveHorse(item.targetHorse, -2); addLog(`LIFO: ${p.name} risolve Manzotin (${getHorseMeta(item.targetHorse).name} -2).`); }
+        else if (cid === 'sprone_denari') { moveHorse('soldatino', 2, 'SPR'); addLog(`LIFO: ${p.name} risolve Sprone Denari (+2).`); }
+        else if (cid === 'sprone_coppe') { moveHorse('king', 2, 'SPR'); addLog(`LIFO: ${p.name} risolve Sprone Coppe (+2).`); }
+        else if (cid === 'sprone_spade') { moveHorse('dartagnan', 2, 'SPR'); addLog(`LIFO: ${p.name} risolve Sprone Spade (+2).`); }
+        else if (cid === 'sprone_bastoni') { moveHorse('bernadette', 2, 'SPR'); addLog(`LIFO: ${p.name} risolve Sprone Bastoni (+2).`); }
+        else if (cid === 'mandrakata') {
+          const myStable = p.stableHorse || 'soldatino';
+          let moved = 0;
+          HORSES.forEach(h => {
+            if (h.id !== myStable) { moved += p.raceBets[h.id]; p.raceBets[h.id] = 0; }
+          });
+          p.raceBets[myStable] += moved;
+          HORSES.forEach(h => moveHorse(h.id, h.id === myStable ? 1 : -1, h.id === myStable ? 'MAN' : null));
+          addLog(`LIFO: LA MANDRAKATA di ${p.name}! Spostate ${moved} L su ${getHorseMeta(myStable).name} (+1 / altri -1).`);
+        }
+      }
+
+      // 3. Pesca carta Napoletana
+      if (state.raceDeck.length === 0) {
+        state.raceDeck = buildRaceDeckAndTraps().raceDeck;
+        myLocalPeeked = [];
+        addLog('Mazzo Napoletano rimescolato!');
+      }
+      const nap = state.raceDeck.pop();
+      if (myLocalPeeked.length > 0) myLocalPeeked.shift();
+      const m = getHorseMeta(nap.horse);
+      state.lastCardLabel = `${nap.value} ${m.suit}`;
+      addLog(`Carta Napoletana: ${nap.value} di ${m.suit} → ${m.name} +1.`);
+      moveHorse(nap.horse, 1, nap.value);
+
+      // 4. Trappole
+      checkTraps();
+
+      // 5. Pagamenti Napoletane + Bonus Scuderie
+      const figBonus = NAP_VALUE_BONUSES[nap.value] || 0;
+      if (figBonus > 0) {
+        state.players.forEach(p => {
+          if (p.currentTurnRaceBetHorse === nap.horse) {
+            p.lire += figBonus;
+            addLog(`Ricompensa ${nap.value}: ${p.name} guadagna +${figBonus} L.`);
+          }
+        });
+      }
+      applyRaceStableBonuses(nap.horse);
+
+      // Fine turno di gara
+      state.players.forEach(p => { p.currentTurnRaceBetHorse = null; });
+      checkRaceEnd();
+    }
+
+    function checkRaceEnd() {
+      const winner = HORSES.find(h => state.horses[h.id] >= 10);
+      if (!winner) return;
+      const sorted = [...HORSES].sort((a, b) => state.horses[b.id] - state.horses[a.id]);
+      const first = sorted[0].id;
+      const second = sorted[1].id;
+
+      let summary = `<b>1° ${sorted[0].name}</b> • <b>2° ${sorted[1].name}</b><br><br>`;
+      state.players.forEach(p => {
+        const b1 = (p.prepBets[first] || 0) + (p.raceBets[first] || 0);
+        const b2 = (p.prepBets[second] || 0) + (p.raceBets[second] || 0);
+        const gainL = b1 * 2 + b2;
+        const gainPV = b1 * 2 + b2;
+        p.lire += gainL;
+        p.pv += gainPV;
+        summary += `<b>${p.name}:</b> +${gainL} L, +${gainPV} PV (Tot: ${p.pv} PV, ${p.lire} L)<br>`;
+      });
+
+      if (state.currentRace < state.totalRaces) {
+        showModal(`Fine Gara ${state.currentRace}/${state.totalRaces}!`, summary, [
+          { label: 'Prossima Gara', onClick: startNextRace }
+        ]);
+      } else {
+        const finalStandings = [...state.players].map(p => ({
+          name: p.name, lire: p.lire, totalPv: p.pv + Math.floor(p.lire / 5)
+        })).sort((a, b) => b.totalPv - a.totalPv || b.lire - a.lire);
+        summary += '<hr class="my-2 border-amber-400/30"><b>Classifica Finale (+1 PV ogni 5 L):</b><br>' +
+          finalStandings.map((f, i) => `${i + 1}. <b>${f.name}</b> — ${f.totalPv} PV (${f.lire} L)`).join('<br>');
+        showModal('Fine Torneo!', summary, [
+          { label: 'Nuova Partita', onClick: () => document.getElementById('setup-screen').classList.remove('hidden') }
+        ]);
+      }
+    }
+
+    function startNextRace() {
+      state.currentRace++;
+      state.phase = 'prep';
+      state.prepRound = 1;
+      state.bellRungBy = null;
+      state.bellRemaining = 0;
+      state.activePlayerIndex = 0;
+      state.raceStack = [];
+      state.horses = { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 };
+      state.horseTrail = { soldatino: {}, king: {}, dartagnan: {}, bernadette: {} };
+      const { traps, raceDeck } = buildRaceDeckAndTraps();
+      state.traps = traps;
+      state.raceDeck = raceDeck;
+      state.lastCardLabel = '—';
+      myLocalPeeked = [];
+      state.players.forEach(p => {
+        p.stableHorse = null;
+        p.prepBets = { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 };
+        p.raceBets = { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 };
+        p.currentTurnRaceBetHorse = null;
+        drawToHandSize(p, 4);
+      });
+      addLog(`--- INIZIA GARA ${state.currentRace}/${state.totalRaces} ---`);
+      broadcastState();
+      render();
+      maybeRunBotTurn();
+    }
+
+    function maybeRunBotTurn() {
+      if (!state || (net.isOnline && !net.isHost)) return;
+      const p = state.players[state.activePlayerIndex];
+      if (!p || !p.isBot) return;
+      setTimeout(() => {
+        if (!state || state.players[state.activePlayerIndex] !== p) return;
+        if (state.phase === 'prep') {
+          const spIdx = p.hand.indexOf('spiccioli');
+          if (spIdx !== -1) executePlayHandCard(state.activePlayerIndex, spIdx);
+          const hid = p.stableHorse || HORSES[Math.floor(Math.random() * 4)].id;
+          if (p.lire >= 1) executePlaceBet(state.activePlayerIndex, hid, 1);
+          else advanceTurnAfterPlayerAction();
+        } else {
+          const hid = HORSES[Math.floor(Math.random() * 4)].id;
+          if (p.lire >= 1) executePlaceBet(state.activePlayerIndex, hid, 1);
+          else advanceTurnAfterPlayerAction();
+        }
+        broadcastState();
+        render();
+        maybeRunBotTurn();
+      }, 650);
+    }
+
+    // =========================================================================
+    // RENDERING
+    // =========================================================================
+    function render() {
+      if (!state) return;
+      const meIdx = getMyIndex();
+      const me = state.players[meIdx];
+      const isMyTurn = state.activePlayerIndex === meIdx;
+      const isPrep = state.phase === 'prep';
+
+      document.getElementById('badge-track').textContent = `${state.trackName} • Gara ${state.currentRace}/${state.totalRaces}`;
+      document.getElementById('badge-phase').textContent = isPrep ? `PREPARAZIONE ${state.prepRound}/${MAX_PREP_ROUNDS}` : 'FASE DI GARA';
+      document.getElementById('badge-online').classList.toggle('hidden', !net.isOnline);
+      if (net.isOnline) document.getElementById('badge-online').textContent = `ONLINE • ${net.roomCode}`;
+      document.getElementById('race-deck-count').textContent = state.raceDeck.length;
+      document.getElementById('last-card-label').textContent = state.lastCardLabel;
+      document.getElementById('market-deck-count').textContent = state.marketDeck.length;
+      document.getElementById('my-discount-badge').textContent = `Sconto: ${me.marketDiscount || 0}L`;
+
+      document.getElementById('btn-bell').classList.toggle('hidden', !isPrep);
+      document.getElementById('btn-bell').disabled = !isMyTurn || !isPrep || state.prepRound < 2 || state.bellRungBy !== null || me.lire < BELL_COST;
+      document.getElementById('btn-place-bet').disabled = !isMyTurn || me.lire < 1;
+      document.getElementById('btn-end-turn').disabled = !isMyTurn;
+      document.getElementById('turn-info').textContent = isMyTurn
+        ? 'È il TUO turno!'
+        : `Turno di: ${state.players[state.activePlayerIndex].name}`;
+
+      // Pila carte RACE
+      const stackEl = document.getElementById('race-stack-banner');
+      if (!isPrep && state.raceStack.length > 0) {
+        stackEl.innerHTML = `<b>Pila RACE (LIFO):</b> ` + state.raceStack.map(s => `${CARD_DEFS[s.cardId].name}`).join(' → ');
+        stackEl.classList.remove('hidden');
+      } else {
+        stackEl.classList.add('hidden');
+      }
+
+      // Pista
+      document.getElementById('race-track').innerHTML = HORSES.map(h => {
+        const pos = state.horses[h.id];
+        const cells = Array.from({ length: 11 }, (_, i) => {
+          const isHere = i === pos;
+          const trailVal = (state.horseTrail[h.id] || {})[i];
+          const isFinish = i === 10;
+          return `<div class="h-8 flex-1 rounded-md border flex items-center justify-center text-[10px] font-black relative ${isFinish ? 'finish-line border-amber-300' : 'bg-emerald-950/60 border-emerald-700/40'}">
+            ${isHere ? `<span class="px-1.5 py-0.5 rounded bg-black/85 border border-amber-300 text-amber-300 z-10">${getSuitSVG(h.id, 11)}</span>` : (trailVal ? `<span class="text-amber-200/80">${trailVal}</span>` : `<span class="text-emerald-700 text-[8px]">${i}</span>`)}
+          </div>`;
+        }).join('');
+        return `<div class="flex items-center gap-1.5">
+          <div class="w-24 shrink-0 text-[11px] font-bold flex items-center gap-1 truncate">${getSuitSVG(h.id, 12)}<span>${h.name}</span></div>
+          <div class="flex-1 flex gap-0.5">${cells}</div>
+        </div>`;
+      }).join('');
+
+      // Classifica
+      document.getElementById('scoreboard').innerHTML = state.players.map((p, idx) => {
+        const scud = p.stableHorse ? getHorseMeta(p.stableHorse).name : '—';
+        const activeCls = idx === state.activePlayerIndex ? 'border-amber-400 bg-amber-950/30' : 'border-emerald-600/30 bg-black/35';
+        return `<div class="p-2 rounded-xl border ${activeCls}">
+          <div class="flex justify-between font-black"><span>${p.name}</span><span class="text-amber-300">${p.pv} PV • ${p.lire} L</span></div>
+          <div class="text-[10px] text-emerald-200 mt-0.5">Scuderia: <b>${scud}</b> • Sconto: ${p.marketDiscount || 0}L</div>
+        </div>`;
+      }).join('');
+
+      // Cronaca
+      document.getElementById('game-log').innerHTML = state.logs.map(l => `<div class="px-2 py-1 rounded bg-black/25 border border-emerald-800/40">${l}</div>`).join('');
+
+      // Mano
+      document.getElementById('hand-count').textContent = me.hand.length;
+      document.getElementById('my-deck-count').textContent = me.deck.length;
+      document.getElementById('my-discard-count').textContent = me.discard.length;
+      document.getElementById('my-burned-count').textContent = me.burnedCards.length;
+
+      // Promemoria segreto
+      const peekEl = document.getElementById('secret-peek-banner');
+      if (myLocalPeeked.length > 0) {
+        peekEl.innerHTML = `<span class="text-purple-300 font-black uppercase text-[10px]">🔒 Segreto:</span>` +
+          myLocalPeeked.map((c, i) => `<span class="px-2 py-0.5 rounded bg-emerald-950 border border-purple-400/50 text-white font-bold">${i === 0 ? 'PROSSIMA' : `#${i + 1}`}: ${getSuitSVG(c.horse, 11)} ${c.value} ${getHorseMeta(c.horse).suit}</span>`).join('');
+        peekEl.classList.remove('hidden');
+      } else {
+        peekEl.classList.add('hidden');
+      }
+
+      document.getElementById('player-hand').innerHTML = me.hand.map((cid, i) => {
+        const d = CARD_DEFS[cid];
+        const disabled = !isMyTurn || (isPrep && d.cat === 'race') || (!isPrep && d.cat === 'prep') || (!isPrep && d.cat === 'race' && me.raceCardPlayedThisTurn);
+        return `<button ${disabled ? 'disabled' : ''} onclick="playHandCard(${i})"
+          class="card-ui text-left p-2 rounded-xl border ${disabled ? 'opacity-40 cursor-not-allowed bg-black/30 border-emerald-800/40' : 'bg-emerald-900/50 hover:bg-emerald-800/70 border-amber-400/40'}">
+          <div class="flex items-center justify-between gap-1 mb-0.5">
+            <span class="text-[11px] font-black text-amber-200 truncate">${d.name}</span>
+            <span class="text-[9px] px-1 rounded bg-black/50 uppercase">${d.cat}</span>
+          </div>
+          <div class="text-[10px] text-emerald-100 leading-tight">${d.desc}</div>
+        </button>`;
+      }).join('');
+
+      // Mercato (solo in Preparazione, max 1 acquisto/turno)
+      document.getElementById('market-cards').innerHTML = state.market.map((cid, i) => {
+        const d = CARD_DEFS[cid];
+        const finalCost = Math.max(0, d.cost - (me.marketDiscount || 0));
+        const canBuy = isMyTurn && isPrep && !me.boughtThisTurn && me.lire >= finalCost;
+        return `<button ${canBuy ? '' : 'disabled'} onclick="buyMarketCard(${i})"
+          class="w-full text-left p-2 rounded-xl border ${canBuy ? 'bg-black/40 hover:bg-emerald-900/50 border-amber-400/40' : 'opacity-50 cursor-not-allowed bg-black/25 border-emerald-800/40'}">
+          <div class="flex justify-between items-center"><span class="text-[11px] font-black text-white">${d.name}</span><span class="text-[10px] font-black text-amber-300">${finalCost} L</span></div>
+          <div class="text-[10px] text-emerald-200 leading-tight mt-0.5">${d.desc}</div>
+        </button>`;
+      }).join('');
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS
+    // =========================================================================
+    document.querySelectorAll('.track-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedTrackKey = btn.dataset.track;
+        document.querySelectorAll('.track-btn').forEach(b => {
+          b.classList.remove('border-amber-400', 'bg-amber-400/20', 'border-2');
+          b.classList.add('border-emerald-500/40', 'bg-black/30', 'border');
+        });
+        btn.classList.remove('border-emerald-500/40', 'bg-black/30', 'border');
+        btn.classList.add('border-amber-400', 'bg-amber-400/20', 'border-2');
+      });
+    });
+
+    document.querySelectorAll('.player-count-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedPlayerCount = parseInt(btn.dataset.count, 10) || 4;
+        document.querySelectorAll('.player-count-btn').forEach(b => {
+          b.classList.remove('border-amber-400', 'bg-amber-400/20', 'border-2');
+          b.classList.add('border-emerald-500/40', 'bg-black/30', 'border');
+        });
+        btn.classList.remove('border-emerald-500/40', 'bg-black/30', 'border');
+        btn.classList.add('border-amber-400', 'bg-amber-400/20', 'border-2');
+        document.getElementById('btn-start-local').textContent = `Gioca in Locale contro ${selectedPlayerCount - 1} Bot`;
+      });
+    });
+
+    document.getElementById('btn-start-local').addEventListener('click', () => {
+      net.isOnline = false;
+      const name = document.getElementById('player-name-input').value.trim() || 'Mandrake';
+      initGame(name, selectedTrackKey, selectedPlayerCount);
+    });
+
+    document.getElementById('btn-create-room').addEventListener('click', createOnlineRoom);
+    document.getElementById('btn-join-room').addEventListener('click', joinOnlineRoom);
+    document.getElementById('btn-copy-room').addEventListener('click', () => {
+      const el = document.createElement('textarea');
+      el.value = net.roomCode;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+      setRoomStatus(`Codice ${net.roomCode} copiato!`);
+    });
+    document.getElementById('btn-start-online').addEventListener('click', () => {
+      const names = net.lobbyPlayers.map(p => p.name);
+      initGame(names[0], selectedTrackKey, selectedPlayerCount, names);
+    });
+
+    document.getElementById('btn-place-bet').addEventListener('click', placeBet);
+    document.getElementById('btn-bell').addEventListener('click', ringBell);
+    document.getElementById('btn-end-turn').addEventListener('click', () => {
+      const meIdx = getMyIndex();
+      if (state.activePlayerIndex !== meIdx) return;
+      if (net.isOnline && !net.isHost) sendActionToHost({ kind: 'endTurn', playerIndex: meIdx, discardIdxs: [] });
+      else { executeEndTurn(meIdx, []); broadcastState(); render(); maybeRunBotTurn(); }
+    });
+    document.getElementById('btn-new-game').addEventListener('click', () => document.getElementById('setup-screen').classList.remove('hidden'));
+
+    document.getElementById('btn-deck-info').addEventListener('click', () => {
+      const counts = { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 };
+      state.raceDeck.forEach(c => counts[c.horse]++);
+      state.traps.forEach(t => { if (!t.revealed) counts[t.horse]++; });
+      const html = HORSES.map(h => `<div class="flex justify-between p-2 rounded-lg bg-emerald-900/60 border border-emerald-500/30"><span>${getSuitSVG(h.id, 14)} ${h.name}</span><b>${counts[h.id]}</b></div>`).join('');
+      showModal('Carte ancora coperte (Mazzo + Trappole)', html);
+    });
+
+    document.getElementById('btn-rules-quick').addEventListener('click', () => {
+      const html = HORSES.map(h => `<div class="p-2 rounded-lg bg-black/30 border border-emerald-600/30">
+        <div class="font-black text-amber-300">${getSuitSVG(h.id, 13)} ${h.name} (${h.suit})</div>
+        <div class="text-[10px]"><b>Prep:</b> ${h.prepText}</div>
+        <div class="text-[10px]"><b>Gara Base:</b> ${h.raceBase} • <b>Fedeltà:</b> ${h.raceLoyalty}</div>
+      </div>`).join('') + `<div class="text-[10px] text-amber-200 mt-1"><b>Ricompense Napoletane:</b> Asso +5L • Re +3L • Cavallo +2L • Fante +1L</div>`;
+      showModal('Le 4 Scuderie', html);
+    });
+
+    document.getElementById('btn-my-cards-info').addEventListener('click', () => {
+      const me = state.players[getMyIndex()];
+      const avail = [...me.deck, ...me.hand, ...me.discard];
+      const map = {};
+      avail.forEach(c => map[c] = (map[c] || 0) + 1);
+      const html = Object.entries(map).map(([c, q]) => `<div class="p-1.5 rounded bg-emerald-900/50 text-[11px]"><b>${q}× ${CARD_DEFS[c].name}</b> — ${CARD_DEFS[c].desc}</div>`).join('')
+        + (me.burnedCards.length ? `<div class="pt-2 text-red-300 font-bold text-[11px]">Bruciate: ${me.burnedCards.map(c => CARD_DEFS[c].name).join(', ')}</div>` : '');
+      showModal('Il tuo Mazzo Completo', `<div class="max-h-64 overflow-y-auto space-y-1">${html}</div>`);
+    });
+  </script>
+</body>
+</html>
