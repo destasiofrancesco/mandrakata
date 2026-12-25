@@ -620,9 +620,13 @@
               net.lobbyPlayers = msg.lobbyPlayers;
               renderLobby();
             } else if (msg.type === 'state') {
-              state = msg.state;
-              document.getElementById('setup-screen').classList.add('hidden');
-              render();
+              try {
+                state = msg.state;
+                document.getElementById('setup-screen').classList.add('hidden');
+                render();
+              } catch (err) {
+                showModal('Errore di sincronizzazione', `<div class="text-red-300 font-mono text-[11px]">${err && err.message ? err.message : err}</div>`);
+              }
             }
           });
         });
@@ -1170,12 +1174,12 @@
     // =========================================================================
     function render() {
       if (!state) return;
-      const meIdx = getMyIndex();
-      const me = state.players[meIdx];
-      const isMyTurn = state.activePlayerIndex === meIdx;
-      const isPrep = state.phase === 'prep';
-
-      document.getElementById('badge-track').textContent = `${state.trackName} • Gara ${state.currentRace}/${state.totalRaces}`;
+      try {
+        const meIdx = getMyIndex();
+        const me = state.players[meIdx] || state.players[0];
+        if (!me) return;
+        const isMyTurn = state.activePlayerIndex === meIdx;
+        const isPrep = state.phase === 'prep';
       document.getElementById('badge-phase').textContent = isPrep ? `PREPARAZIONE ${state.prepRound}/${MAX_PREP_ROUNDS}` : 'FASE DI GARA';
       document.getElementById('badge-online').classList.toggle('hidden', !net.isOnline);
       if (net.isOnline) document.getElementById('badge-online').textContent = `ONLINE • ${net.roomCode}`;
@@ -1271,6 +1275,11 @@
           <div class="text-[10px] text-emerald-200 leading-tight mt-0.5">${d.desc}</div>
         </button>`;
       }).join('');
+      } catch (err) {
+        console.error('Errore render():', err);
+        const logEl = document.getElementById('game-log');
+        if (logEl) logEl.innerHTML = `<div class="p-2 rounded bg-red-900/80 text-white text-[11px]">Errore render: ${err && err.message ? err.message : err}</div>`;
+      }
     }
 
     // =========================================================================
