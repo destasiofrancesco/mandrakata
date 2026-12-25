@@ -398,16 +398,36 @@
     }
 
     function initGame(playerName, trackKey, playerCount = 4, onlineNames = null) {
-      const track = TRACKS[trackKey] || TRACKS.agnano;
-      const botPool = ['Er Pomata (Bot)', 'Manzotin (Bot)', 'Felice (Bot)', 'Avv. De Marchis (Bot)'];
-      const players = [];
+      try {
+        const track = TRACKS[trackKey] || TRACKS.agnano;
+        const botPool = ['Er Pomata (Bot)', 'Manzotin (Bot)', 'Felice (Bot)', 'Avv. De Marchis (Bot)'];
+        const players = [];
 
-      if (onlineNames && onlineNames.length > 0) {
-        for (let i = 0; i < playerCount; i++) {
-          const isBot = i >= onlineNames.length;
+        if (onlineNames && onlineNames.length > 0) {
+          for (let i = 0; i < playerCount; i++) {
+            const isBot = i >= onlineNames.length;
+            players.push({
+              name: isBot ? botPool[(i - onlineNames.length) % botPool.length] : onlineNames[i],
+              isBot,
+              lire: 4,
+              pv: 0,
+              marketDiscount: 0,
+              stableHorse: null,
+              prepBets: { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 },
+              raceBets: { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 },
+              currentTurnRaceBetHorse: null,
+              boughtThisTurn: false,
+              raceCardPlayedThisTurn: false,
+              deck: buildStarterDeck(),
+              discard: [],
+              hand: [],
+              burnedCards: []
+            });
+          }
+        } else {
           players.push({
-            name: isBot ? botPool[(i - onlineNames.length) % botPool.length] : onlineNames[i],
-            isBot,
+            name: playerName || 'Mandrake',
+            isBot: false,
             lire: 4,
             pv: 0,
             marketDiscount: 0,
@@ -422,104 +442,62 @@
             hand: [],
             burnedCards: []
           });
+          for (let i = 1; i < playerCount; i++) {
+            players.push({
+              name: botPool[(i - 1) % botPool.length],
+              isBot: true,
+              lire: 4,
+              pv: 0,
+              marketDiscount: 0,
+              stableHorse: null,
+              prepBets: { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 },
+              raceBets: { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 },
+              currentTurnRaceBetHorse: null,
+              boughtThisTurn: false,
+              raceCardPlayedThisTurn: false,
+              deck: buildStarterDeck(),
+              discard: [],
+              hand: [],
+              burnedCards: []
+            });
+          }
         }
-      } else {
-        players.push({
-          name: playerName || 'Mandrake',
-          isBot: false,
-          lire: 4,
-          pv: 0,
-          marketDiscount: 0,
-          stableHorse: null,
-          prepBets: { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 },
-          raceBets: { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 },
-          currentTurnRaceBetHorse: null,
-          boughtThisTurn: false,
-          raceCardPlayedThisTurn: false,
-          deck: buildStarterDeck(),
-          discard: [],
-          hand: [],
-          burnedCards: []
-        });
-        for (let i = 1; i < playerCount; i++) {
-          players.push({
-            name: botPool[(i - 1) % botPool.length],
-            isBot: true,
-            lire: 4,
-            pv: 0,
-            marketDiscount: 0,
-            stableHorse: null,
-            prepBets: { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 },
-            raceBets: { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 },
-            currentTurnRaceBetHorse: null,
-            boughtThisTurn: false,
-            raceCardPlayedThisTurn: false,
-            deck: buildStarterDeck(),
-            discard: [],
-            hand: [],
-            burnedCards: []
-          });
-        }
-      }
 
-      const marketDeck = buildMarketDeck();
-      const market = [];
-      for (let i = 0; i < 5 && marketDeck.length > 0; i++) market.push(marketDeck.pop());
-      const { traps, raceDeck } = buildRaceDeckAndTraps();
+        const marketDeck = buildMarketDeck();
+        const market = [];
+        for (let i = 0; i < 5 && marketDeck.length > 0; i++) market.push(marketDeck.pop());
+        const { traps, raceDeck } = buildRaceDeckAndTraps();
 
-      players.forEach(p => drawToHandSize(p, 4));
-      myLocalPeeked = [];
+        players.forEach(p => drawToHandSize(p, 4));
+        myLocalPeeked = [];
 
-      state = {
-        trackName: track.name,
-        totalRaces: track.races,
-        currentRace: 1,
-        phase: 'prep',
-        prepRound: 1,
-        bellRungBy: null,
-        bellRemaining: 0,
-        activePlayerIndex: 0,
-        horses: { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 },
-        horseTrail: { soldatino: {}, king: {}, dartagnan: {}, bernadette: {} },
-        traps,
-        raceDeck,
-        raceStack: [],
-        marketDeck,
-        market,
-        players,
-        lastCardLabel: '—',
-        logs: [`Benvenuti a ${track.name} (${track.races} gare)! Inizia la Fase Preparazione (max ${MAX_PREP_ROUNDS} turni).`]
-      };
+        state = {
+          trackName: track.name,
+          totalRaces: track.races,
+          currentRace: 1,
+          phase: 'prep',
+          prepRound: 1,
+          bellRungBy: null,
+          bellRemaining: 0,
+          activePlayerIndex: 0,
+          horses: { soldatino: 0, king: 0, dartagnan: 0, bernadette: 0 },
+          horseTrail: { soldatino: {}, king: {}, dartagnan: {}, bernadette: {} },
+          traps,
+          raceDeck,
+          raceStack: [],
+          marketDeck,
+          market,
+          players,
+          lastCardLabel: '—',
+          logs: [`Benvenuti a ${track.name} (${track.races} gare)! Inizia la Fase Preparazione (max ${MAX_PREP_ROUNDS} turni).`]
+        };
 
-      document.getElementById('setup-screen').classList.add('hidden');
-      broadcastState();
-      render();
-      maybeRunBotTurn();
-    }
-
-    // =========================================================================
-    // RETE ONLINE (PeerJS — perfetto per GitHub Pages)
-    // =========================================================================
-    let net = {
-      isOnline: false,
-      isHost: false,
-      roomCode: '',
-      myPlayerIndex: 0,
-      peer: null,
-      conns: [],
-      hostConn: null,
-      lobbyPlayers: []
-    };
-
-    function broadcastState() {
-      if (!net.isOnline || !net.isHost) return;
-      const payload = JSON.stringify({ type: 'state', state });
-      net.conns.forEach(c => { if (c.open) c.send(payload); });
-    }
-
-    function sendActionToHost(actionObj) {
-      if (net.isOnline && !net.isHost && net.hostConn && net.hostConn.open) {
-        net.hostConn.send(JSON.stringify({ type: 'action', action: actionObj }));
+        document.getElementById('setup-screen').classList.add('hidden');
+        broadcastState();
+        render();
+        maybeRunBotTurn();
+      } catch (err) {
+        showModal('Errore di avvio', `<div class="text-red-300 font-mono text-[11px]">${err && err.message ? err.message : err}</div>`);
       }
     }
 
